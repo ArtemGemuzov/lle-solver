@@ -4,6 +4,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from lle.physics.fields import (
+    DEFAULT_TIME_TOLERANCE,
     Field,
     FieldEvolution,
     Intensity,
@@ -44,18 +45,32 @@ def relative_l2_error(
 def relative_field_l2_error(field: Field, reference: Field) -> float: ...
 @overload
 def relative_field_l2_error(
-    field: FieldEvolution, reference: Field
+    field: FieldEvolution, reference: Field | FieldEvolution
 ) -> NDArray[np.float64]: ...
 
 
 def relative_field_l2_error(
-    field: Field | FieldEvolution, reference: Field
+    field: Field | FieldEvolution, reference: Field | FieldEvolution
 ) -> float | NDArray[np.float64]:
-    """Относительная L2-ошибка полей на совпадающих пространственных сетках."""
+    """Вычисляет относительную L2-ошибку комплексного поля по пространству.
+
+    Для эволюции возвращает ошибку каждого кадра относительно одного эталонного
+    поля или соответствующего кадра эталонной эволюции. Пространственные сетки
+    должны совпадать точно, времена кадров - с абсолютным допуском DEFAULT_TIME_TOLERANCE.
+    """
     if not np.array_equal(field.theta, reference.theta):
         raise ValueError("Field grids must match")
     if isinstance(field, Field):
+        if isinstance(reference, FieldEvolution):
+            raise TypeError("A single field requires a single reference field")
         return float(relative_l2_error(field.values, reference.values))
+    if isinstance(reference, FieldEvolution) and (
+        field.times.shape != reference.times.shape
+        or not np.allclose(
+            field.times, reference.times, rtol=0, atol=DEFAULT_TIME_TOLERANCE
+        )
+    ):
+        raise ValueError("Field evolution times must match")
     return relative_l2_error(field.values, reference.values)
 
 
