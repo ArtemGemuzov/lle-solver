@@ -8,5 +8,6 @@
 6. [Адаптивное семплирование RAD для PINN](06_pinn-rad-sampling/pinn-rad-sampling.ipynb)
 7. [Число пространственных гармоник при обучении PINN](07_pinn-spatial-harmonics/pinn-spatial-harmonics.ipynb)
 8. [Численная проверка модели Паскуази](08_pasquazi-validation/pasquazi-validation.ipynb)
+9. [Когда PINN теряет точность при увеличении временного горизонта](09_pinn-error-dynamics/pinn-error-dynamics.ipynb)
 
 К эксперименту 5: [перенос PINN на другой временной интервал](05_pinn-single-soliton/time-transfer.md) — математический вывод преобразования весов, сохраняющего предсказание комплексного поля при смене нормировки времени.
