@@ -33,6 +33,7 @@ from lle.pinn.features import PeriodicFeatures
 from lle.pinn.model import (
     build_model,
     build_network,
+    build_problem_network,
     lle_residual,
     evaluate_residual,
     predict_field,
@@ -74,7 +75,7 @@ class WorkflowsTest(unittest.TestCase):
             "network": {"hidden_layers": 1, "hidden_width": 8, "spatial_harmonics": 2},
             "training": {"iterations": steps, "resample_every": 2, "log_every": 1},
             "recording": {"interval": 0.01, "num_points": 8},
-            "checkpoint": {"every_steps": 3},
+            "checkpoint": {"update_latest_every_steps": 3},
         }
         values.update(updates)
         return pinn_gaussian.PinnGaussianConfig.model_validate(values)
@@ -88,6 +89,27 @@ class WorkflowsTest(unittest.TestCase):
             )
         np.testing.assert_array_equal(
             load_evolution(a.path).values, load_evolution(b.path).values
+        )
+
+    def test_checkpoint_interval_overrides_on_legacy_yaml(self):
+        path = self.root / "parameters.yaml"
+        path.write_text(
+            "checkpoint:\n  every_steps: 20\n  archive_every_steps: 60\n",
+            encoding="utf-8",
+        )
+        model = pinn_gaussian.PinnGaussianConfig
+        self.assertEqual(
+            load_config(model, path).checkpoint.model_dump(),
+            {"update_latest_every_steps": 20, "keep_snapshot_every_steps": 60},
+        )
+        config = load_config(model, path, [
+            "checkpoint.keep_snapshot_every_steps=30",
+            "checkpoint.update_latest_every_steps=10",
+            "checkpoint.every_steps=5",
+        ])
+        self.assertEqual(
+            config.checkpoint.model_dump(),
+            {"update_latest_every_steps": 5, "keep_snapshot_every_steps": 30},
         )
 
     def test_ssfm_and_storage(self):
@@ -141,6 +163,117 @@ class WorkflowsTest(unittest.TestCase):
         reference = load_evolution(run.path)
         predicted = predict_evolution(model.net, theta=reference.theta, times=reference.times)
         np.testing.assert_array_equal(predicted.values, reference.values)
+
+    def test_hard_gaussian_field_and_derivatives(self):
+        config = self.config(initial={"amplitude": 1.6, "width": 0.329331})
+        problem = config.to_problem()
+        net = build_problem_network(
+            problem, NetworkParameters(initial_condition="hard")
+        ).double()
+        correction = torch.tensor([0.6, -0.3], dtype=torch.float64)
+        with torch.no_grad():
+            net.linears[-1].weight.zero_()
+            net.linears[-1].bias.copy_(correction)
+
+        theta = np.linspace(
+            -problem.length / 2, problem.length / 2, 128, endpoint=False
+        )
+        coords = torch.tensor(
+            np.column_stack((theta, np.zeros_like(theta))), requires_grad=True
+        )
+        field = net(coords)
+        gaussian = problem.initial(theta).real
+        np.testing.assert_allclose(
+            field.detach().numpy(),
+            np.column_stack((gaussian, np.zeros_like(theta))),
+            rtol=1e-13,
+            atol=1e-14,
+        )
+        for component in range(2):
+            (derivatives,) = torch.autograd.grad(
+                field[:, component].sum(), coords, create_graph=True
+            )
+            torch.testing.assert_close(
+                derivatives[:, 1], correction[component].expand(len(theta))
+            )
+            (curvature,) = torch.autograd.grad(
+                derivatives[:, 0].sum(), coords, retain_graph=True
+            )
+            width = config.initial.width
+            slope = -theta / width**2 * gaussian
+            expected = gaussian * ((theta / width) ** 2 - 1) / width**2
+            np.testing.assert_allclose(
+                derivatives[1:, 0].detach(),
+                slope[1:] if component == 0 else 0,
+                rtol=1e-12,
+                atol=1e-13,
+            )
+            np.testing.assert_allclose(
+                curvature[1:, 0].detach(),
+                expected[1:] if component == 0 else 0,
+                rtol=1e-12,
+                atol=1e-13,
+            )
+        for grad in torch.autograd.grad(field.sum(), net.parameters()):
+            torch.testing.assert_close(grad, torch.zeros_like(grad), rtol=0, atol=0)
+
+        times = np.full_like(theta, 0.7)
+        points = np.column_stack((theta, times))
+        expected = gaussian - np.expm1(-times) * complex(*correction.tolist())
+        np.testing.assert_allclose(
+            predict_field(net, points), expected, atol=1e-13, rtol=0
+        )
+        np.testing.assert_allclose(
+            predict_field(net, points + [problem.length, 0]),
+            expected,
+            atol=1e-13,
+            rtol=0,
+        )
+
+    def test_hard_gaussian_cli_with_rad_and_reload(self):
+        from lle.workflows.pinn_gaussian.workflow import load_network
+
+        self.assertEqual(self.config().network.initial_condition, "soft")
+        main(
+            [
+                "pinn",
+                "train",
+                "network.initial_condition=hard",
+                "initial.amplitude=1.6",
+                "initial.width=0.329331",
+                "domain.time_end=0.02",
+                "recording.interval=0.01",
+                "recording.num_points=64",
+                "network.hidden_layers=1",
+                "network.hidden_width=8",
+                "domain.interior_points=16",
+                "domain.initial_points=8",
+                "training.iterations=3",
+                "training.log_every=1",
+                "training.resample_every=1",
+                "sampling.rad.candidate_points=32",
+                "sampling.rad.warmup_steps=0",
+            ]
+        )
+        (run,) = runs.list_runs()
+        config = run.load_config(pinn_gaussian.PinnGaussianConfig)
+        self.assertEqual(config.network.initial_condition, "hard")
+        reference = load_evolution(run.path)
+        np.testing.assert_allclose(
+            reference[0].values,
+            config.to_problem().initial(reference.theta),
+            atol=2e-7,
+            rtol=1e-6,
+        )
+        predicted = predict_evolution(
+            load_network(run), theta=reference.theta, times=reference.times
+        )
+        np.testing.assert_array_equal(predicted.values, reference.values)
+        loss = np.genfromtxt(run.path / "losses.csv", names=True, delimiter=",")
+        for name in ("train_ic_u", "train_ic_v", "test_ic_u", "test_ic_v"):
+            self.assertLess(loss[name].max(), 1e-12)
+        state = load_checkpoint(run.path / "checkpoint.pt")
+        self.assertEqual(len(state["sampling"]["history"]), 4)
 
     def test_load_network_matches_saved_field(self):
         from lle.workflows.pinn_gaussian.workflow import load_network

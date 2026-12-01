@@ -1,4 +1,4 @@
-"""Пример из корня проекта: lle pasquazi solve equation.n=5 --allow-dirty"""
+"""Пример из корня проекта: lle pinn extend RUN_ID --from-step 500000 --steps 10000"""
 
 import argparse
 import sys
@@ -10,7 +10,7 @@ import yaml
 from lle.config import load_config
 from lle.runs.git import Git
 from lle.runs.runs import PROJECT_ROOT, get_run
-from lle.workflows.pinn_gaussian.config import PinnGaussianConfig
+from lle.workflows.pinn_gaussian.config import PinnCheckpointConfig, PinnGaussianConfig
 from lle.workflows.ssfm_gaussian.config import SsfmGaussianConfig
 
 
@@ -44,7 +44,7 @@ def _execute(method: str, action: str, args: argparse.Namespace) -> None:
     elif action == "resume":
         pinn_gaussian.resume(args.run_id)
     elif action == "extend":
-        pinn_gaussian.extend(args.run_id, args.steps)
+        pinn_gaussian.extend(args.run_id, args.steps, from_step=args.from_step)
     else:
         source = get_run(args.run_id)
         path = args.config or source.path / "parameters.yaml"
@@ -79,6 +79,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     resume = pinn.add_parser("resume", help="Возобновить прерванный запуск")
     extend = pinn.add_parser("extend", help="Добавить шаги оптимизации")
     transfer = pinn.add_parser("transfer", help="Перенести веса в новый запуск")
+    for command in (train, transfer):
+        command.formatter_class = argparse.RawDescriptionHelpFormatter
+        command.epilog = "Сохранение состояния обучения:\n" + "\n".join(
+            f"  checkpoint.{name}=N\n    {field.description} "
+            f"По умолчанию: {field.default if field.default is not None else 'отключено'}."
+            for name, field in PinnCheckpointConfig.model_fields.items()
+        )
     for command in (solve, train):
         command.description = "Начальное поле: гауссов импульс."
     for command in (resume, extend, transfer):
@@ -87,6 +94,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         _config_args(command)
     extend.add_argument(
         "--steps", required=True, type=int, help="Число дополнительных шагов Adam"
+    )
+    extend.add_argument(
+        "--from-step", type=int, help="Шаг архивного чекпоинта родительского запуска"
     )
 
     tokens = list(sys.argv[1:] if argv is None else argv)

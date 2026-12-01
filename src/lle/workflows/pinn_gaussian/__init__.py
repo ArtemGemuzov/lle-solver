@@ -32,11 +32,11 @@ def resume(source: Run | str) -> Run:
     return execute(source)
 
 
-def extend(source: Run | str, steps: int) -> Run:
+def extend(source: Run | str, steps: int, *, from_step: int | None = None) -> Run:
     """Добавляет шаги обучения в новом дочернем Run."""
     from .workflow import extend as execute
 
-    return execute(source, steps)
+    return execute(source, steps, from_step=from_step)
 
 
 def transfer(source: Run | str, config: PinnGaussianConfig | None = None) -> Run:

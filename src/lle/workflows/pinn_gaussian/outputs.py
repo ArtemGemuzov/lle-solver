@@ -2,6 +2,7 @@
 
 import csv
 import platform
+from pathlib import Path
 
 import deepxde as dde
 import numpy as np
@@ -92,9 +93,29 @@ def save_results(
     save_evolution(run.path, predict(model, config))
 
 
+def checkpoint_path(run: Run, step: int | None = None) -> Path:
+    if step is None:
+        return run.path / "checkpoint.pt"
+    if type(step) is not int or step < 1:
+        raise ValueError("Checkpoint step must be a positive integer")
+    return run.path / "checkpoints" / f"step_{step:09d}.pt"
+
+
 def save_training_checkpoint(run: Run, config: PinnGaussianConfig, state: dict) -> None:
     """Сохраняет снимок обучения и диагностику адаптивных точек."""
-    save_checkpoint(run.path / "checkpoint.pt", state, config.model_dump(mode="json"))
+    step = state["train_state"]["step"]
+    period = config.checkpoint.keep_snapshot_every_steps
+    archive = (
+        checkpoint_path(run, step)
+        if period and step > 0 and step % period == 0
+        else None
+    )
+    save_checkpoint(
+        checkpoint_path(run),
+        state,
+        config.model_dump(mode="json"),
+        archive_path=archive,
+    )
     schedule = state["schedule"]
     if schedule is not None:
         with (run.path / "causal_stages.csv").open(

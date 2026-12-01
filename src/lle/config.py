@@ -35,5 +35,7 @@ def load_config(
             target = target.setdefault(part, {})
             if not isinstance(target, dict):
                 raise ValueError(f"Expected a nested configuration for key: {key}")
+        # Порядок важен, если несколько имен обозначают один параметр.
+        target.pop(parts[-1], None)
         target[parts[-1]] = yaml.safe_load(value)
     return model.model_validate(values)

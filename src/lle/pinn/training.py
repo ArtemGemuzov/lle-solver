@@ -114,13 +114,11 @@ class PinnTraining:
         self,
         *,
         on_checkpoint: Callable[[dict], None] | None = None,
-        checkpoint_every: int = 1000,
+        checkpoint_every: int | tuple[int, ...] = 1000,
     ) -> LossHistory:
         checkpoint = None
         callbacks = list(self.callbacks)
         if on_checkpoint is not None:
-            if checkpoint_every < 1:
-                raise ValueError("Checkpoint interval must be positive")
             checkpoint = TrainingCheckpoint(self, checkpoint_every, on_checkpoint)
             callbacks.append(checkpoint)
         model = self.model
@@ -144,11 +142,15 @@ class TrainingCheckpoint(dde.callbacks.Callback):
     def __init__(
         self,
         training: PinnTraining,
-        every_steps: int,
+        every_steps: int | tuple[int, ...],
         on_checkpoint: Callable[[dict], None],
     ):
         super().__init__()
-        self.every_steps = every_steps
+        self.intervals = (every_steps,) if isinstance(every_steps, int) else every_steps
+        if not self.intervals or any(
+            type(n) is not int or n < 1 for n in self.intervals
+        ):
+            raise ValueError("Checkpoint intervals must be positive integers")
         self.on_checkpoint = on_checkpoint
         self.training = training
         self._stage_count = 0
@@ -163,9 +165,9 @@ class TrainingCheckpoint(dde.callbacks.Callback):
     def on_epoch_end(self) -> None:
         schedule = self.training.schedule
         stages = len(schedule.history) if schedule else 0
+        step = self.model.train_state.step
         if not self.training.complete and (
-            self.model.train_state.step % self.every_steps == 0
-            or stages != self._stage_count
+            stages != self._stage_count or any(step % n == 0 for n in self.intervals)
         ):
             self.save()
         self._stage_count = stages
@@ -230,7 +232,7 @@ def train_model(
     schedule: CausalScheduleParameters | None = None,
     on_stage_end: Callable[[CausalStage], None] | None = None,
     on_checkpoint: Callable[[dict], None] | None = None,
-    checkpoint_every: int = 1000,
+    checkpoint_every: int | tuple[int, ...] = 1000,
 ) -> LossHistory:
     """Обучает переданную модель и возвращает историю потерь."""
     session = prepare_training(

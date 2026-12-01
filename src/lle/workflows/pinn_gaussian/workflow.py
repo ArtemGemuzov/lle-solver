@@ -8,13 +8,14 @@ import torch
 
 from lle.pinn import solver
 from lle.pinn.features import PeriodicFeatures
-from lle.pinn.model import build_periodic_network
-from lle.pinn.parameters import RADParameters
+from lle.pinn.model import build_problem_network
+from lle.pinn.parameters import NetworkParameters, RADParameters
 from lle.runs.checkpoint import load_checkpoint
 from lle.runs.runs import PROJECT_ROOT, Run, create_run, get_run, resume_run
 from lle.workflows.pinn_gaussian.config import PinnGaussianConfig
 
 from .outputs import (
+    checkpoint_path,
     save_results,
     save_stage,
     save_training_checkpoint,
@@ -38,37 +39,37 @@ def _record_runtime(run: Run) -> None:
     print(f"Устройство: {runtime['device']} ({runtime['device_name']})", flush=True)
 
 
-def _network(config: PinnGaussianConfig) -> torch.nn.Module:
-    features = PeriodicFeatures(
-        config.domain.length, config.domain.time_end, config.network.spatial_harmonics
-    )
-    return build_periodic_network(
-        features,
-        hidden_layers=config.network.hidden_layers,
-        hidden_width=config.network.hidden_width,
-    )
-
-
 def _inputs(config: PinnGaussianConfig):
     problem = config.to_problem()
     torch.manual_seed(config.training.seed)
-    return _network(config), problem.equation, problem.domain, problem.initial
+    network = build_problem_network(
+        problem, NetworkParameters(**config.network.model_dump())
+    )
+    return network, problem.equation, problem.domain, problem.initial
 
 
-def load_network(source: Run | str) -> torch.nn.Module:
+def load_network(source: Run | str, *, step: int | None = None) -> torch.nn.Module:
     """Загружает обученную сеть на CPU для предсказания поля и оценки невязки."""
     run = _source(source)
     config = run.load_config(PinnGaussianConfig)
-    saved = torch.load(run.path / "model.pt", map_location="cpu", weights_only=True)
+    if step is None:
+        weights = torch.load(
+            run.path / "model.pt", map_location="cpu", weights_only=True
+        )["model_state_dict"]
+    else:
+        weights = load_checkpoint(checkpoint_path(run, step))["model"]
     with torch.random.fork_rng(devices=[]), torch.device("cpu"):
-        network = _network(config)
-    network.load_state_dict(saved["model_state_dict"], assign=True)
+        network = build_problem_network(
+            config.to_problem(), NetworkParameters(**config.network.model_dump())
+        )
+    network.load_state_dict(weights, assign=True)
     return network.eval()
 
 
 def _keywords(run: Run, config: PinnGaussianConfig) -> solver.TrainingKeywords:
     _record_runtime(run)
     training = config.training
+    checkpoint = config.checkpoint
     return {
         "interior_points": config.domain.interior_points,
         "initial_points": config.domain.initial_points,
@@ -83,7 +84,12 @@ def _keywords(run: Run, config: PinnGaussianConfig) -> solver.TrainingKeywords:
         else None,
         "on_stage_end": partial(save_stage, run, config),
         "on_checkpoint": partial(save_training_checkpoint, run, config),
-        "checkpoint_every": config.checkpoint.every_steps,
+        "checkpoint_every": (
+            checkpoint.update_latest_every_steps,
+            checkpoint.keep_snapshot_every_steps,
+        )
+        if checkpoint.keep_snapshot_every_steps is not None
+        else checkpoint.update_latest_every_steps,
     }
 
 
@@ -140,11 +146,17 @@ def resume(source: Run | str) -> Run:
 
 
 def extend(
-    source: Run | str, steps: int, *, script: str | Path = DEFAULT_SCRIPT
+    source: Run | str,
+    steps: int,
+    *,
+    from_step: int | None = None,
+    script: str | Path = DEFAULT_SCRIPT,
 ) -> Run:
     """Создаёт дочерний Run с дополнительными шагами и состоянием Adam."""
     source = _source(source)
-    parent = load_checkpoint(source.path / "checkpoint.pt")
+    parent = load_checkpoint(checkpoint_path(source, from_step))
+    if from_step is not None and parent["train_state"]["step"] != from_step:
+        raise ValueError("Archived checkpoint step differs from the requested step")
     source_config = PinnGaussianConfig.model_validate(parent["config"])
     budget = solver.extension_budget(parent, steps, source_config.loss_parameters())
     parameters = source_config.model_dump(mode="json")

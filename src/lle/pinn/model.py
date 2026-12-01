@@ -1,6 +1,7 @@
 """Периодическая сеть, начальное условие и невязка LLE."""
 
 from collections.abc import Callable
+from functools import partial
 
 import deepxde as dde
 import numpy as np
@@ -9,6 +10,7 @@ from deepxde.nn.pytorch import FNN
 from numpy.typing import NDArray
 
 from lle.physics.equation import LLEParameters
+from lle.physics.initial import GaussianPulse
 from lle.physics.problem import LLEProblem
 from lle.pinn.features import PeriodicFeatures
 from lle.pinn.loss.causal import CausalTimePDE
@@ -147,14 +149,7 @@ def build_model(
         data = dde.data.TimePDE(geometry, residual, conditions, **options)
     # Сохраняем порядок генерации точек и инициализации весов для воспроизводимости.
     if isinstance(network, NetworkParameters):
-        features = PeriodicFeatures(
-            problem.length, problem.time_end, network.spatial_harmonics
-        )
-        network = build_periodic_network(
-            features,
-            hidden_layers=network.hidden_layers,
-            hidden_width=network.hidden_width,
-        )
+        network = build_problem_network(problem, network)
     if not hasattr(network, "regularizer"):
         # DeepXDE читает атрибут regularizer и у обычных модулей PyTorch.
         network.regularizer = None
@@ -170,4 +165,34 @@ def build_periodic_network(
         hidden_width=hidden_width,
     )
     net.apply_feature_transform(features)
+    return net
+
+
+def _hard_gaussian_output(
+    pulse: GaussianPulse, length: float, points: torch.Tensor, correction: torch.Tensor
+) -> torch.Tensor:
+    """Задает psi = psi0 + (1 - exp(-t)) * N в физических координатах кольца."""
+    theta, time = points[:, :1], points[:, 1:2]
+    theta = theta - length * torch.floor(theta / length + 0.5)
+    gaussian = pulse.amplitude * torch.exp(-0.5 * (theta / pulse.width).square())
+    initial = torch.cat((gaussian, torch.zeros_like(gaussian)), dim=1)
+    return initial - torch.expm1(-time) * correction
+
+
+def build_problem_network(problem: LLEProblem, parameters: NetworkParameters) -> FNN:
+    """Строит сеть с признаками области и выбранным способом задания начального поля."""
+    features = PeriodicFeatures(
+        problem.length, problem.time_end, parameters.spatial_harmonics
+    )
+    net = build_periodic_network(
+        features,
+        hidden_layers=parameters.hidden_layers,
+        hidden_width=parameters.hidden_width,
+    )
+    if parameters.initial_condition == "hard":
+        if not isinstance(problem.initial, GaussianPulse):
+            raise ValueError("Hard initial condition requires a GaussianPulse")
+        net.apply_output_transform(
+            partial(_hard_gaussian_output, problem.initial, problem.length)
+        )
     return net

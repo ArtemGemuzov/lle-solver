@@ -32,7 +32,7 @@ class PinnSolution:
 class TrainingEvents(TypedDict, total=False):
     on_stage_end: Callable[[dde.Model, CausalStage], None]
     on_checkpoint: Callable[[dict], None]
-    checkpoint_every: int
+    checkpoint_every: int | tuple[int, ...]
 
 
 class TrainingKeywords(TrainingEvents, total=False):

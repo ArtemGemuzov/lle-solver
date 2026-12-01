@@ -1,6 +1,7 @@
 """Атомарное хранение состояния и глобальных генераторов случайных чисел."""
 
 import os
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -62,7 +63,9 @@ def restore_rng(checkpoint: dict) -> None:
     restore_rng_state(checkpoint["rng"])
 
 
-def save_checkpoint(path: Path, state: dict, config: dict) -> None:
+def save_checkpoint(
+    path: Path, state: dict, config: dict, *, archive_path: Path | None = None
+) -> None:
     checkpoint = {
         **state,
         "format_version": FORMAT_VERSION,
@@ -75,6 +78,14 @@ def save_checkpoint(path: Path, state: dict, config: dict) -> None:
             torch.save(_pack(checkpoint), target)
             target.flush()
             os.fsync(target.fileno())
+        if archive_path is not None:
+            archive_path.parent.mkdir(parents=True, exist_ok=True)
+            archive_temp = archive_path.with_suffix(".tmp")
+            try:
+                shutil.copyfile(temporary, archive_temp)
+                archive_temp.replace(archive_path)
+            finally:
+                archive_temp.unlink(missing_ok=True)
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)

@@ -2,6 +2,9 @@
 
 from dataclasses import dataclass
 from math import isfinite
+from typing import Literal
+
+InitialConditionMode = Literal["soft", "hard"]
 
 
 def _integer(name: str, value: int, minimum: int) -> None:
@@ -19,11 +22,14 @@ class NetworkParameters:
     hidden_layers: int = 4
     hidden_width: int = 64
     spatial_harmonics: int = 4
+    initial_condition: InitialConditionMode = "soft"
 
     def __post_init__(self) -> None:
         _integer("hidden_layers", self.hidden_layers, 1)
         _integer("hidden_width", self.hidden_width, 1)
         _integer("spatial_harmonics", self.spatial_harmonics, 1)
+        if self.initial_condition not in ("soft", "hard"):
+            raise ValueError("initial_condition must be 'soft' or 'hard'")
 
 
 @dataclass(frozen=True)

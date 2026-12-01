@@ -36,7 +36,7 @@ class SamplingTest(unittest.TestCase):
                     "warmup_steps": warmup,
                 }
             },
-            checkpoint={"every_steps": 1},
+            checkpoint={"update_latest_every_steps": 1},
         )
 
     def test_probabilities(self):
@@ -97,6 +97,37 @@ class SamplingTest(unittest.TestCase):
             np.testing.assert_array_equal(hist["counts"].sum(axis=(1, 2)), [8])
         self.assertTrue((after.path / "sampling.csv").exists())
 
+    def test_periodic_full_checkpoints(self):
+        from lle.workflows.pinn_gaussian.workflow import load_network
+
+        config = self.rad_config(7)
+        baseline = pinn_gaussian.train(config)
+        self.assertFalse((baseline.path / "checkpoints").exists())
+        main(["pinn", "train", "--config", str(baseline.path / "parameters.yaml"),
+              "checkpoint.update_latest_every_steps=3", "checkpoint.keep_snapshot_every_steps=2"])
+        parent = runs.list_runs()[-1]
+        self.assert_same(baseline, parent)
+        archives = parent.path / "checkpoints"
+        self.assertEqual(sorted(p.name for p in archives.iterdir()),
+                         [f"step_{step:09d}.pt" for step in (2, 4, 6)])
+        archived = load_checkpoint(archives / "step_000000004.pt")
+        self.assertEqual(archived["train_state"]["step"], 4)
+        for name, value in load_network(parent, step=4).state_dict().items():
+            torch.testing.assert_close(value, archived["model"][name], rtol=0, atol=0)
+
+        main(["pinn", "extend", parent.id, "--from-step", "4", "--steps", "3"])
+        child = runs.list_runs()[-1]
+        self.assertEqual(child.load_metadata()["parent_step"], 4)
+        self.assertEqual(child.load_metadata()["parent_run_id"], parent.id)
+        self.assert_same(parent, child)
+        reference = load_checkpoint(parent.path / "checkpoint.pt")
+        continued = load_checkpoint(child.path / "checkpoint.pt")
+        for key in ("train_x_all", "train_x_bc", "test_x"):
+            np.testing.assert_array_equal(continued["data"][key], reference["data"][key])
+        self.assertEqual(continued["sampling"]["rng"], reference["sampling"]["rng"])
+        with self.assertRaises(FileNotFoundError):
+            pinn_gaussian.extend(parent, 1, from_step=5)
+
     def test_transfer_resets_sampling(self):
         source = pinn_gaussian.train(self.rad_config(3))
         child = pinn_gaussian.transfer(source, self.rad_config(1))
@@ -137,6 +168,9 @@ class SamplingTest(unittest.TestCase):
         saved = load_checkpoint(source.path / "checkpoint.pt")
         saved.pop("sampling")
         saved.pop("anchors")
+        intervals = saved["config"]["checkpoint"]
+        intervals["every_steps"] = intervals.pop("update_latest_every_steps")
+        intervals["archive_every_steps"] = intervals.pop("keep_snapshot_every_steps")
         restore_rng(saved)
         save_checkpoint(source.path / "checkpoint.pt", saved, saved["config"])
         extended = pinn_gaussian.extend(source, 3)

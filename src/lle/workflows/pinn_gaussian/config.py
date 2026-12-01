@@ -8,6 +8,7 @@ from lle.physics.problem import LLEProblem
 from lle.pinn.parameters import (
     CausalParameters,
     CausalScheduleParameters,
+    InitialConditionMode,
     LossParameters,
     ReLoBRaLoParameters,
 )
@@ -23,6 +24,7 @@ class PinnNetworkConfig(Config):
     hidden_layers: int = Field(default=4, ge=1)
     hidden_width: int = Field(default=64, ge=1)
     spatial_harmonics: int = Field(default=4, ge=1)
+    initial_condition: InitialConditionMode = "soft"
 
 
 class PinnTrainingConfig(Config):
@@ -86,7 +88,27 @@ class PinnRecordingConfig(RecordingConfig):
 
 
 class PinnCheckpointConfig(Config):
-    every_steps: int = Field(default=1000, ge=1)
+    update_latest_every_steps: int = Field(
+        default=1000,
+        ge=1,
+        description="Обновлять checkpoint.pt для команды resume каждые N шагов.",
+    )
+    keep_snapshot_every_steps: int | None = Field(
+        default=None,
+        ge=1,
+        description="Оставлять отдельный полный чекпоинт в checkpoints/ каждые N шагов.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_legacy_intervals(cls, values: object) -> object:
+        if not isinstance(values, dict):
+            return values
+        renamed = {
+            "every_steps": "update_latest_every_steps",
+            "archive_every_steps": "keep_snapshot_every_steps",
+        }
+        return {renamed.get(key, key): value for key, value in values.items()}
 
 
 class PinnSamplingConfig(Config):
