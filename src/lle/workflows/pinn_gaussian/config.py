@@ -4,6 +4,7 @@ from typing import Annotated, Self
 from pydantic import Field, model_validator
 
 from lle.config import Config
+from lle.physics.initial import PulseRanges
 from lle.physics.problem import LLEProblem
 from lle.pinn.parameters import (
     CausalParameters,
@@ -115,9 +116,21 @@ class PinnSamplingConfig(Config):
     rad: RADConfig | None = None
 
 
+Bounds = Annotated[tuple[float, float], Field(strict=False)]
+
+
+class PulseRangesConfig(Config):
+    amplitude: Bounds | None = None
+    width: Bounds | None = None
+
+    def to_ranges(self) -> PulseRanges:
+        return PulseRanges(self.amplitude, self.width)
+
+
 class PinnGaussianConfig(Config):
     equation: LLEParametersConfig = Field(default_factory=LLEParametersConfig)
     initial: GaussianPulseConfig = Field(default_factory=GaussianPulseConfig)
+    pulse_ranges: PulseRangesConfig = Field(default_factory=PulseRangesConfig)
     domain: PinnDomainConfig = Field(default_factory=PinnDomainConfig)
     network: PinnNetworkConfig = Field(default_factory=PinnNetworkConfig)
     training: PinnTrainingConfig = Field(default_factory=PinnTrainingConfig)
@@ -132,6 +145,7 @@ class PinnGaussianConfig(Config):
             self.initial,
             length=self.domain.length,
             time_end=self.domain.time_end,
+            pulse_ranges=self.pulse_ranges.to_ranges(),
         )
 
     def loss_parameters(self) -> LossParameters:
@@ -171,6 +185,7 @@ class PinnGaussianConfig(Config):
 
     @model_validator(mode="after")
     def validate_method(self) -> Self:
+        self.to_problem()
         rad = self.sampling.rad
         if rad and rad.candidate_points < self.domain.interior_points:
             raise ValueError("RAD candidate_points must be at least interior_points")

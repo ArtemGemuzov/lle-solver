@@ -6,12 +6,20 @@ from math import isfinite, pi
 
 import torch
 
+from lle.physics.initial import PulseRanges
+from lle.physics.problem import LLEProblem
+
 
 @dataclass(frozen=True)
 class PeriodicFeatures:
     length: float
     time_scale: float
     harmonics: int
+    pulse_ranges: PulseRanges = PulseRanges()
+
+    @classmethod
+    def from_problem(cls, problem: LLEProblem, harmonics: int) -> "PeriodicFeatures":
+        return cls(problem.length, problem.time_end, harmonics, problem.pulse_ranges)
 
     def __post_init__(self) -> None:
         if (
@@ -25,14 +33,18 @@ class PeriodicFeatures:
 
     @property
     def output_size(self) -> int:
-        return 1 + 2 * self.harmonics
+        return 1 + 2 * self.harmonics + len(self.pulse_ranges.axes)
 
     def __call__(self, points: torch.Tensor) -> torch.Tensor:
+        if points.shape[1] != 2 + len(self.pulse_ranges.axes):
+            raise ValueError("Point coordinates do not match the PINN input layout")
         theta, time = points[:, :1], points[:, 1:2]
         angle = (2 * pi / self.length) * theta
         features = [2 * time / self.time_scale - 1]
         for harmonic in range(1, self.harmonics + 1):
             features.extend((torch.sin(harmonic * angle), torch.cos(harmonic * angle)))
+        for i, (_, (low, high)) in enumerate(self.pulse_ranges.axes, start=2):
+            features.append(2 * (points[:, i : i + 1] - low) / (high - low) - 1)
         return torch.cat(features, dim=1)
 
     def transfer_weights(
@@ -43,7 +55,30 @@ class PeriodicFeatures:
             raise ValueError("Weight transfer requires matching spatial features")
         if weights["linears.0.weight"].shape[1] != self.output_size:
             raise ValueError("First layer does not match the feature layout")
-        return _initial_weights(weights, time_ratio=target.time_scale / self.time_scale)
+        result = _initial_weights(
+            weights, time_ratio=target.time_scale / self.time_scale
+        )
+        if self.pulse_ranges == target.pulse_ranges:
+            return result
+        target_axes = target.pulse_ranges.axes
+        if any(axis not in target_axes for axis in self.pulse_ranges.axes):
+            raise ValueError("Transfer must preserve existing pulse parameter ranges")
+        weight = result["linears.0.weight"]
+        expanded = weight.new_zeros((weight.shape[0], target.output_size))
+        base = 1 + 2 * self.harmonics
+        expanded[:, :base] = weight[:, :base]
+        for i, axis in enumerate(self.pulse_ranges.axes):
+            expanded[:, base + target_axes.index(axis)] = weight[:, base + i]
+        result["linears.0.weight"] = expanded
+        return result
+
+
+def network_features(network: torch.nn.Module) -> PeriodicFeatures | None:
+    if hasattr(network, "periodic_features"):
+        return network.periodic_features
+    # Поддерживаем готовые FNN, собранные напрямую через DeepXDE.
+    transform = getattr(network, "_input_transform", None)
+    return transform if isinstance(transform, PeriodicFeatures) else None
 
 
 def _initial_weights(

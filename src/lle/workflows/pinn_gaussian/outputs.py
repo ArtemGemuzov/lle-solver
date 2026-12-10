@@ -11,6 +11,7 @@ from deepxde.model import LossHistory
 
 from lle.physics.fields import FieldEvolution
 from lle.physics.geometry import periodic_coordinates
+from lle.physics.initial import GaussianPulseFamily
 from lle.pinn.loss.schedule import CausalStage
 from lle.pinn.training import predict_evolution
 from lle.runs.checkpoint import save_checkpoint
@@ -24,7 +25,19 @@ def predict(model: dde.Model, config: PinnGaussianConfig) -> FieldEvolution:
     count = round(config.domain.time_end / config.recording.interval)
     times = np.arange(count + 1, dtype=np.float64) * config.recording.interval
     theta = periodic_coordinates(config.recording.num_points, config.domain.length)
-    return predict_evolution(model.net, theta=theta, times=times)
+    problem = config.to_problem()
+    initial = problem.initial
+    return predict_evolution(
+        model.net,
+        theta=theta,
+        times=times,
+        pulse_ranges=problem.pulse_ranges,
+        **(
+            initial.reference_parameters
+            if isinstance(initial, GaussianPulseFamily)
+            else {}
+        ),
+    )
 
 
 def save_stage(

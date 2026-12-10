@@ -149,6 +149,31 @@ lle pinn extend RUN_ID --steps 80000
 lle pinn transfer RUN_ID domain.time_end=4.5 training.iterations=20000
 ```
 
+Для обучения одной сети на семействе гауссовых импульсов задайте
+`pulse_ranges.amplitude` и/или `pulse_ranges.width` в YAML. Каждый диапазон
+дает один дополнительный вход сети. Значения из `initial` задают импульс для
+сохраненного `field_evolution.npz` и фиксируют параметры, для которых диапазон
+не указан. Порядок физических столбцов в точке: `theta, t`, затем переменные
+параметры в порядке `amplitude, width`.
+
+```bash
+lle pinn train --config experiments/11_pinn-pulse-parameters/amplitude.yaml
+lle pinn transfer RUN_ID --config experiments/11_pinn-pulse-parameters/amplitude.yaml training.learning_rate=0.0001
+lle pinn train --config experiments/11_pinn-pulse-parameters/amplitude.yaml "pulse_ranges.width=[0.30, 0.36]"
+```
+
+При переносе столбцы первого слоя для новых параметров получают нулевые веса.
+Для предсказания другого импульса загрузите сеть и укажите значение каждого
+переменного параметра из диапазона обучения. Пример для конфига по амплитуде:
+
+```python
+from lle.pinn.training import predict_evolution
+from lle.workflows.pinn_gaussian.workflow import load_network
+
+net = load_network(run_id)
+field = predict_evolution(net, theta=theta, times=times, amplitude=1.55)
+```
+
 Оба параметра сохраняют полное состояние обучения, включая веса, состояние Adam,
 обучающие точки и генераторы случайных чисел.
 

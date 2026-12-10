@@ -10,8 +10,9 @@ from numpy.typing import ArrayLike
 
 from lle.physics.equation import LLEParameters
 from lle.physics.fields import FieldEvolution
+from lle.physics.initial import PulseRanges
 from lle.physics.problem import InitialField, LLEProblem, RingDomain
-from lle.pinn.features import PeriodicFeatures
+from lle.pinn.features import PeriodicFeatures, network_features
 from lle.pinn.loss.schedule import CausalStage
 from lle.pinn.model import build_model
 from lle.pinn.parameters import LossParameters, RADParameters, TrainingParameters
@@ -24,9 +25,23 @@ class PinnSolution:
     history: LossHistory
     state: dict
 
-    def predict(self, *, theta: ArrayLike, times: ArrayLike) -> FieldEvolution:
+    def predict(
+        self,
+        *,
+        theta: ArrayLike,
+        times: ArrayLike,
+        amplitude: float | None = None,
+        width: float | None = None,
+    ) -> FieldEvolution:
         """Вычисляет комплексное поле обученной модели на заданных осях."""
-        return predict_evolution(self.model.net, theta=theta, times=times)
+        return predict_evolution(
+            self.model.net,
+            theta=theta,
+            times=times,
+            amplitude=amplitude,
+            width=width,
+            pulse_ranges=getattr(self.model.data.geom, "pulse_ranges", PulseRanges()),
+        )
 
 
 class TrainingEvents(TypedDict, total=False):
@@ -189,8 +204,8 @@ def transfer(
     """Переносит веса в целевую сеть и обучает ее с новым Adam."""
     weights = state["model"]
     if source_features is not None:
-        target = getattr(network, "_input_transform", None)
-        if not isinstance(target, PeriodicFeatures):
+        target = network_features(network)
+        if target is None:
             raise ValueError(
                 "Periodic weight transfer requires target periodic features"
             )

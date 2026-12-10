@@ -6,6 +6,7 @@ from time import perf_counter
 import deepxde as dde
 import numpy as np
 
+from lle.pinn.geometry import PulseGeometry
 from lle.pinn.model import evaluate_residual
 
 
@@ -93,6 +94,8 @@ class RADSampler(dde.callbacks.PDEPointResampler):
             [self.length / 2, self.time_end],
             size=(self.candidate_points, 2),
         ).astype(dde.config.real(np))
+        if isinstance(data.geom, PulseGeometry):
+            points = data.geom.with_parameters(points, self.rng)
         residuals = []
         was_training = model.net.training
         try:
@@ -119,6 +122,8 @@ class RADSampler(dde.callbacks.PDEPointResampler):
                 np.zeros(data.num_initial),
             )
         )
+        if isinstance(data.geom, PulseGeometry):
+            initial = data.geom.with_parameters(initial, self.rng)
         data.replace_with_anchors(np.vstack((initial, selected)))
         self.last_update = model.train_state.step
         self.epochs_since_last_resample = 0

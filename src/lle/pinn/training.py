@@ -9,6 +9,8 @@ from deepxde.model import LossHistory
 from numpy.typing import ArrayLike
 
 from lle.physics.fields import FieldEvolution
+from lle.physics.initial import PulseRanges
+from lle.pinn.features import network_features
 from lle.pinn.loss.causal import CausalTimePDE
 from lle.pinn.loss.relobralo import ReLoBRaLoTimePDE
 from lle.pinn.loss.schedule import CausalSchedule, CausalStage
@@ -39,6 +41,9 @@ def predict_evolution(
     *,
     theta: ArrayLike,
     times: ArrayLike,
+    amplitude: float | None = None,
+    width: float | None = None,
+    pulse_ranges: PulseRanges | None = None,
 ) -> FieldEvolution:
     """Вычисляет поле на декартовом произведении заданных осей."""
     coordinates = np.asarray(theta, dtype=np.float64)
@@ -47,12 +52,20 @@ def predict_evolution(
         if axis.ndim != 1 or not axis.size or not np.isfinite(axis).all():
             raise ValueError("Prediction axes must be nonempty finite vectors")
     values = np.empty((times.size, coordinates.size), dtype=np.complex128)
+    if pulse_ranges is None:
+        features = network_features(net)
+        pulse_ranges = features.pulse_ranges if features is not None else PulseRanges()
+    parameters = pulse_ranges.coordinates(amplitude=amplitude, width=width)
     flat = values.ravel()
     batch_size = 8192
     for start in range(0, flat.size, batch_size):
         indices = np.arange(start, min(start + batch_size, flat.size))
         rows, columns = np.divmod(indices, coordinates.size)
         points = np.column_stack((coordinates[columns], times[rows]))
+        if parameters:
+            points = np.column_stack(
+                (points, np.broadcast_to(parameters, (len(points), len(parameters))))
+            )
         flat[start : start + len(indices)] = predict_field(net, points)
     if not np.isfinite(values).all():
         raise FloatingPointError("PINN predicted non-finite field values")

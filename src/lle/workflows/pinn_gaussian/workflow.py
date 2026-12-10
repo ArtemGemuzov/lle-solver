@@ -43,7 +43,8 @@ def _inputs(config: PinnGaussianConfig):
     problem = config.to_problem()
     torch.manual_seed(config.training.seed)
     network = build_problem_network(
-        problem, NetworkParameters(**config.network.model_dump())
+        problem,
+        NetworkParameters(**config.network.model_dump()),
     )
     return network, problem.equation, problem.domain, problem.initial
 
@@ -60,7 +61,8 @@ def load_network(source: Run | str, *, step: int | None = None) -> torch.nn.Modu
         weights = load_checkpoint(checkpoint_path(run, step))["model"]
     with torch.random.fork_rng(devices=[]), torch.device("cpu"):
         network = build_problem_network(
-            config.to_problem(), NetworkParameters(**config.network.model_dump())
+            config.to_problem(),
+            NetworkParameters(**config.network.model_dump()),
         )
     network.load_state_dict(weights, assign=True)
     return network.eval()
@@ -192,9 +194,8 @@ def transfer(
         raise ValueError("Weight transfer requires matching network architectures")
     if source_config.domain.length != config.domain.length:
         raise ValueError("Weight transfer requires matching domain.length")
-    features = PeriodicFeatures(
-        source_config.domain.length,
-        source_config.domain.time_end,
+    features = PeriodicFeatures.from_problem(
+        source_config.to_problem(),
         source_config.network.spatial_harmonics,
     )
     metadata = {

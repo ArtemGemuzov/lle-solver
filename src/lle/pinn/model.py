@@ -10,19 +10,30 @@ from deepxde.nn.pytorch import FNN
 from numpy.typing import NDArray
 
 from lle.physics.equation import LLEParameters
-from lle.physics.initial import GaussianPulse
+from lle.physics.initial import GaussianPulse, GaussianPulseFamily
 from lle.physics.problem import LLEProblem
 from lle.pinn.features import PeriodicFeatures
+from lle.pinn.geometry import PulseGeometry
 from lle.pinn.loss.causal import CausalTimePDE
 from lle.pinn.loss.relobralo import ReLoBRaLoTimePDE
 from lle.pinn.parameters import LossParameters, NetworkParameters
+
+
+class FieldNetwork(FNN):
+    periodic_features: PeriodicFeatures | None = None
+
+    def apply_feature_transform(self, transform):
+        super().apply_feature_transform(transform)
+        self.periodic_features = (
+            transform if isinstance(transform, PeriodicFeatures) else None
+        )
 
 
 def build_network(
     *, input_size: int, hidden_layers: int, hidden_width: int, output_size: int = 2
 ) -> FNN:
     """Создаёт FNN; преобразование входа выбирает вызывающий код."""
-    return FNN(
+    return FieldNetwork(
         [input_size] + [hidden_width] * hidden_layers + [output_size],
         "tanh",
         "Glorot normal",
@@ -95,23 +106,37 @@ def build_model(
     """Собирает обучающую задачу и выбирает взвешивание потерь."""
     if interior_points < 1 or initial_points < 1:
         raise ValueError("Training point counts must be positive")
+    if isinstance(network, FieldNetwork):
+        features = network.periodic_features
+        if features is not None and features.pulse_ranges != problem.pulse_ranges:
+            raise ValueError("Network pulse ranges do not match the problem")
     dde.config.set_random_seed(seed)
     half_length = problem.length / 2
-    geometry = dde.geometry.GeometryXTime(
-        dde.geometry.Interval(-half_length, half_length),
-        dde.geometry.TimeDomain(0, problem.time_end),
-    )
+    interval = dde.geometry.Interval(-half_length, half_length)
+    time_domain = dde.geometry.TimeDomain(0, problem.time_end)
+    initial = problem.initial
+    if isinstance(initial, GaussianPulseFamily) and initial.ranges.axes:
+        geometry = PulseGeometry(interval, time_domain, initial.ranges)
+
+        def initial_field(points):
+            return initial.field(points[:, 0], points[:, 2:])[:, None]
+    else:
+        geometry = dde.geometry.GeometryXTime(interval, time_domain)
+
+        def initial_field(points):
+            return initial(points[:, 0])[:, None]
+
     residual = lle_residual(problem.equation)
     conditions = [
         dde.icbc.IC(
             geometry,
-            lambda points: problem.initial(points[:, 0]).real[:, None],
+            lambda points: initial_field(points).real,
             lambda _, on: on,
             component=0,
         ),
         dde.icbc.IC(
             geometry,
-            lambda points: problem.initial(points[:, 0]).imag[:, None],
+            lambda points: initial_field(points).imag,
             lambda _, on: on,
             component=1,
         ),
@@ -169,21 +194,29 @@ def build_periodic_network(
 
 
 def _hard_gaussian_output(
-    pulse: GaussianPulse, length: float, points: torch.Tensor, correction: torch.Tensor
+    pulse: GaussianPulse,
+    length: float,
+    points: torch.Tensor,
+    correction: torch.Tensor,
 ) -> torch.Tensor:
     """Задает psi = psi0 + (1 - exp(-t)) * N в физических координатах кольца."""
     theta, time = points[:, :1], points[:, 1:2]
     theta = theta - length * torch.floor(theta / length + 0.5)
-    gaussian = pulse.amplitude * torch.exp(-0.5 * (theta / pulse.width).square())
+    if isinstance(pulse, GaussianPulseFamily):
+        amplitude, width = pulse.parameters_from_columns(points[:, 2:])
+    else:
+        amplitude, width = pulse.amplitude, pulse.width
+    gaussian = amplitude * torch.exp(-0.5 * (theta / width).square())
     initial = torch.cat((gaussian, torch.zeros_like(gaussian)), dim=1)
     return initial - torch.expm1(-time) * correction
 
 
-def build_problem_network(problem: LLEProblem, parameters: NetworkParameters) -> FNN:
+def build_problem_network(
+    problem: LLEProblem,
+    parameters: NetworkParameters,
+) -> FNN:
     """Строит сеть с признаками области и выбранным способом задания начального поля."""
-    features = PeriodicFeatures(
-        problem.length, problem.time_end, parameters.spatial_harmonics
-    )
+    features = PeriodicFeatures.from_problem(problem, parameters.spatial_harmonics)
     net = build_periodic_network(
         features,
         hidden_layers=parameters.hidden_layers,

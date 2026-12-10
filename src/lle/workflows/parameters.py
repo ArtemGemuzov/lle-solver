@@ -4,7 +4,7 @@ from pydantic import Field
 
 from lle.config import Config
 from lle.physics.equation import LLEParameters
-from lle.physics.initial import GaussianPulse
+from lle.physics.initial import GaussianPulse, GaussianPulseFamily, PulseRanges
 from lle.physics.problem import LLEProblem
 
 
@@ -39,10 +39,16 @@ def gaussian_problem(
     *,
     length: float,
     time_end: float,
+    pulse_ranges: PulseRanges | None = None,
 ) -> LLEProblem:
+    pulse = (
+        GaussianPulseFamily(initial.amplitude, initial.width, pulse_ranges)
+        if pulse_ranges is not None and pulse_ranges.axes
+        else GaussianPulse(initial.amplitude, initial.width)
+    )
     return LLEProblem(
         equation=LLEParameters(**equation.model_dump()),
-        initial=GaussianPulse(**initial.model_dump()),
+        initial=pulse,
         length=length,
         time_end=time_end,
     )

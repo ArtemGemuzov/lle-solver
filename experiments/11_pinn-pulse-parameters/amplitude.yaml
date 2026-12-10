@@ -1,0 +1,21 @@
+initial:
+  amplitude: 1.6
+  width: 0.32933120784708886
+pulse_ranges:
+  amplitude: [1.5, 1.6]
+domain:
+  time_end: 5.0
+  interior_points: 32768
+  initial_points: 256
+training:
+  iterations: 2000000
+  learning_rate: 0.001
+  resample_every: 100
+sampling:
+  rad:
+    replace: false
+checkpoint:
+  update_latest_every_steps: 1000
+  keep_snapshot_every_steps: 100000
+recording:
+  interval: 0.01
