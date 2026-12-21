@@ -10,6 +10,7 @@
 8. [Численная проверка модели Паскуази](08_pasquazi-validation/pasquazi-validation.ipynb)
 9. [Когда PINN теряет точность при увеличении временного горизонта](09_pinn-error-dynamics/pinn-error-dynamics.ipynb)
 10. [Трансферное обучение PINN при увеличении временного горизонта](10_pinn-time-transfer/pinn-time-transfer.ipynb)
+11. [Ступенчатое обучение PINN по амплитуде импульса](11_pinn-pulse-parameters/pinn-pulse-parameters.ipynb)
 12. [Прямое и ступенчатое обучение PINN при равном бюджете](12_pinn-training-strategies/pinn-training-strategies.ipynb)
 13. [Ступенчатое обучение PINN в двухсолитонном режиме](13_pinn-multisoliton/pinn-multisoliton.ipynb)
 
