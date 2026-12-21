@@ -1,0 +1,380 @@
+% Из каталога доклада: latexmk -norc -xelatex -outdir=build/short -jobname=lle-pinn-time-horizons-short talk-short.tex
+% Перед сборкой из корня: .venv/Scripts/python publications/2026-12-21_pinn-time-horizons/export_figures.py
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{fontspec}
+\setsansfont{Arial}
+\setmainfont{Arial}
+\usepackage[russian]{babel}
+\usepackage{amsmath,tikz,booktabs}
+\definecolor{ink}{HTML}{193745}
+\definecolor{sea}{HTML}{087B83}
+\definecolor{rust}{HTML}{B85726}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{section in toc}{fg=ink}
+\setbeamercolor{section number projected}{fg=white,bg=sea}
+\setbeamertemplate{section in toc}[sections numbered]
+\setbeamertemplate{navigation symbols}{}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\setbeamertemplate{footline}{\hfill{\color{sea}\scriptsize\insertframenumber}\hspace{8mm}\vspace{3mm}}
+\graphicspath{{figures/}}
+\newcommand{\lead}[1]{\textcolor{sea}{\textbf{#1}}}
+\newcommand{\pct}[1]{\ensuremath{#1\,\%}}
+\newcommand{\fig}[3][.96\linewidth]{%
+  \par\smallskip{\centering\includegraphics[width=#1,height=#2,keepaspectratio]{#3}\par}\smallskip}
+\newcommand{\source}[2]{%
+  \par\smallskip{\scriptsize\color{sea}\href{https://github.com/ArtemGemuzov/lle-solver/blob/c9d1cd4/experiments/#1}{#2}\par}}
+\newcommand{\radref}{\source{06_pinn-rad-sampling/pinn-rad-sampling.ipynb}{Эксперимент 6. Адаптивный отбор точек}}
+\newcommand{\diagref}{\source{09_pinn-error-dynamics/pinn-error-dynamics.ipynb}{Эксперимент 9. Динамика ошибки}}
+\newcommand{\transferref}{\source{10_pinn-time-transfer/pinn-time-transfer.ipynb}{Эксперимент 10. Перенос по времени}}
+\newcommand{\budgetref}{\source{12_pinn-training-strategies/pinn-training-strategies.ipynb}{Эксперимент 12. Сравнение при равном бюджете}}
+\newcommand{\tworef}{\source{13_pinn-multisoliton/pinn-multisoliton.ipynb}{Эксперимент 13. Двухсолитонный режим}}
+\newcommand{\paramref}{\source{11_pinn-pulse-parameters/pinn-pulse-parameters.ipynb}{Эксперимент 11. Семейство гауссовых импульсов}}
+\newcommand{\pasref}{\source{08_pasquazi-validation/pasquazi-validation.ipynb}{Эксперимент 8. Модель Паскуази}}
+
+\begin{document}
+
+\begin{frame}
+{\small\color{sea} Результаты после встречи со Сколтехом \hfill 25 ноября -- 21 декабря 2026 г.}
+\medskip
+
+{\Large\bfseries PINN для динамики оптического поля\\
+на длинных временных интервалах}
+\medskip
+
+\begin{columns}[c,onlytextwidth]
+\begin{column}{.61\textwidth}
+\small
+\lead{Уравнение Лугиато--Лефевера}
+\[
+ \partial_t\psi=F-(1+i\delta)\psi
+ -i\frac{\beta_2}{2}\partial^2_\theta\psi+i|\psi|^2\psi .
+\]
+$\psi(\theta,t)$ обозначает комплексное поле, $\theta$ --- угол на кольце, $t$ --- время, $i$ --- мнимую единицу. Амплитуда накачки $F=2$, отстройка $\delta=3$, коэффициент дисперсии $\beta_2=-0{,}1$.
+
+\smallskip
+Начальное поле на кольце длины $2\pi$ задаёт гауссов импульс:
+\[
+ \psi(\theta,0)=A\exp[-\theta^2/(2\sigma^2)] .
+\]
+Амплитуда $A$ варьируется при фиксированной ширине $\sigma=0{,}329331$.
+\end{column}
+\begin{column}{.35\textwidth}
+\centering
+\begin{tikzpicture}[x=.68cm,y=1.10cm,font=\small]
+\draw[->,gray] (-3,0)--(3,0) node[right] {$\theta/\sigma$};
+\draw[->,gray] (0,0)--(0,1.35) node[above] {$|\psi(\theta,0)|$};
+\draw[sea,thick,domain=-3:3,samples=121] plot(\x,{exp(-\x*\x/2)});
+\draw[gray,densely dashed] (-2.2,1) node[left] {$A$}--(0,1);
+\draw[gray,densely dashed] (1,0) node[below] {$1$}--(1,.60653);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Содержание}
+\tableofcontents[hideallsubsections]
+\end{frame}
+
+\section{Введение}
+
+\begin{frame}{Исходный результат на $T=5$ и критерий точности}
+\small
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.46\linewidth}
+\lead{Результат к 25 ноября}
+
+Для начального импульса с амплитудой $A=1{,}6$ физически информированная нейросеть (PINN) достигла максимальной ошибки комплексного поля \pct{1{,}17} на $[0,5]$. Обучение заняло 2 млн шагов с $131\,072$ равномерно распределёнными точками невязки.
+
+\medskip
+Следующая серия проверяла, можно ли уменьшить выборку и расширить интервал обучения.
+\end{column}
+\begin{column}{.50\linewidth}
+\lead{Метрика}
+
+Поле PINN сравнивается с эталоном SSFM, рассчитанным спектральным методом расщепления.
+\[
+ E(t)=100\frac{\|\psi_{\rm PINN}(\cdot,t)
+                   -\psi_{\rm SSFM}(\cdot,t)\|_2}
+                  {\|\psi_{\rm SSFM}(\cdot,t)\|_2}.
+\]
+Здесь $t$ --- время, $\psi_{\rm PINN}$ и $\psi_{\rm SSFM}$ --- предсказанное и эталонное поля. Норма $\|\cdot\|_2$ берётся по узлам кольца. $E(t)$ выражена в процентах. Критерий точности --- максимум ошибки на $[0,T]$ не выше \pct{5}, где $T$ --- горизонт обучения.
+\end{column}
+\end{columns}
+\source{05_pinn-single-soliton/single-soliton-pinn.ipynb}{Эксперимент 5. Односолитонный режим}
+\end{frame}
+
+\begin{frame}{Адаптивный отбор и предел обучения с нуля}
+\small
+Адаптивный отбор по невязке (RAD) чаще включает точки, в которых сеть хуже удовлетворяет уравнению. Для $A=1{,}6$ модели обучались с нуля по 2 млн шагов Adam. На $T=5$ сравнивались равномерная выборка и два варианта RAD.
+\medskip
+
+\centering
+\begin{tabular}{r l r r r}
+\toprule
+$T$ & Выборка & Точки $N$ & Пул RAD & Макс. ошибка, \%\\
+\midrule
+5 & Равномерная & $131\,072$ & --- & 1,17\\
+5 & Равномерная & $32\,768$ & --- & 81,92\\
+5 & RAD с возвращением & $32\,768$ & $524\,288$ & \lead{1,59}\\
+5 & RAD без возвращения & $32\,768$ & $131\,072$ & \lead{1,12}\\
+5,5 & RAD без возвращения & $32\,768$--$131\,072$ & $4N$ или $16N$ & 81,48--82,86\\
+6 & RAD без возвращения & $32\,768$--$98\,304$ & $4N$ или $16N$ & 82,78--83,27\\
+\bottomrule
+\end{tabular}
+\par\medskip\raggedright
+На $T=5$ вариант RAD с большим пулом сократил время с 17 ч 18 мин до 8 ч 51 мин при вчетверо меньшей выборке. На $T=5{,}5$ и $T=6$ ни одна проверенная конфигурация не прошла порог \pct{5}: максимум ошибки возникал около $t=3{,}8$, внутри прежнего интервала.
+\radref
+\end{frame}
+
+\section{Ступенчатое обучение в односолитонном режиме}
+
+\begin{frame}{Перенос весов на более длинный интервал}
+\small
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.53\linewidth}
+\lead{Поправка нормировки времени}
+
+При смене горизонта с $T_0$ на $T_1$ временные входы $\tau_0=2t/T_0-1$ и $\tau_1=2t/T_1-1$ соответствуют одному моменту $t$. Их связь задаётся отношением $r=T_1/T_0$:
+\[
+ \tau_0=r\tau_1+(r-1).
+\]
+Чтобы сохранить предсказание при переносе, в первом слое меняются веса временного входа $w_t$ и смещение $b$:
+\[
+ w_t'=r w_t,\qquad b'=b+(r-1)w_t.
+\]
+Штрихи обозначают параметры после переноса. На каждом новом горизонте Adam запускается заново.
+\end{column}
+\begin{column}{.43\linewidth}
+\lead{Первые переносы с $T=5$}
+
+Для $A=1{,}6$ бюджет на новом горизонте составил 2 млн шагов. В таблице приведены максимумы ошибки поля по всему интервалу.
+\smallskip
+
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrr}
+\toprule
+Схема & $T=5{,}5$ & $T=6$\\
+\midrule
+Обучение с нуля & \pct{81{,}83} & \pct{83{,}14}\\
+Перенос, $10^{-4}$ & \lead{\pct{0{,}22}} & \lead{\pct{0{,}32}}\\
+\bottomrule
+\end{tabular}
+\par\medskip\raggedright
+Для переноса указана скорость обучения Adam. При скорости $10^{-3}$ максимумы составили \pct{1{,}43} и \pct{1{,}09}.
+\end{column}
+\end{columns}
+\transferref
+\end{frame}
+
+\begin{frame}{Протокол сравнения при равном бюджете}
+\small
+Для импульса с $A=1{,}5$ сопоставлены обучение с нуля на $[0,30]$ и ступенчатое обучение. В обеих схемах использованы одна архитектура, один seed и RAD без возвращения. При переносе итоговых весов Adam запускался заново.
+\medskip
+
+\centering
+\begin{tabular}{lrrrrrrr}
+\toprule
+Горизонт этапа & 5 & 6 & 7 & 10 & 15 & 30 & Всего\\
+\midrule
+Ступенчатое обучение, млн шагов & 2 & 2 & 0,3 & 2 & 2 & 4 & 12,3\\
+Прямое обучение, млн шагов & & & & & & 12,3 & 12,3\\
+\bottomrule
+\end{tabular}
+\par\medskip\raggedright
+\lead{Скорость обучения.} В прямой схеме она равнялась $10^{-3}$ на всём интервале. В ступенчатой схеме скорость составляла $10^{-3}$ на первом этапе и $10^{-4}$ при переносах.
+\medskip
+
+\lead{Проверка эталона.} SSFM рассчитан на 512 узлах с шагом $0{,}0005$ и временными срезами через $0{,}01$. Удвоение сетки и уменьшение шага вдвое меняют эталонное поле максимум на \pct{0{,}000398}.
+\budgetref
+\end{frame}
+
+\begin{frame}{Ошибка и профили поля при равном бюджете}
+\small
+После 12,3 млн шагов максимальная ошибка на $[0,30]$ составила \lead{\pct{4{,}55}} при ступенчатом обучении и \lead{\pct{115{,}22}} при прямом.
+\fig{.32\textheight}{strategies-error}
+\fig{.30\textheight}{strategies-profiles}
+\budgetref
+\end{frame}
+
+\begin{frame}{Экстраполяция за пределы $T=30$ для $A=1{,}6$}
+\small
+В отдельной серии лучшие веса двух цепочек проверены на общей сетке SSFM до $t=100$. На графиках показаны окрестность конца обучения и весь интервал экстраполяции.
+\fig{.46\textheight}{transfer-forecast}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Модель & Макс. на $[0,30]$, \% & Первое $t$ выше 5\% & При $t=100$, \%\\
+\midrule
+Продолжение с Adam & 4,557 & 53,49 & 26,62\\
+Перенос через $T=10$ & \lead{4,009} & 54,29 & 35,43\\
+\bottomrule
+\end{tabular}
+\par\raggedright
+\transferref
+\end{frame}
+
+\section{Ступенчатое обучение в двухсолитонном режиме}
+
+\begin{frame}{Две цепочки для начальной амплитуды $A=3{,}2$}
+\small
+В двухсолитонной постановке начальная амплитуда увеличена до $A=3{,}2$. Ширина импульса, параметры уравнения и архитектура сети сохранены. Слева приведён расчёт SSFM, справа --- итоговое поле первой цепочки.
+\fig{.47\textheight}{two-first-dynamics}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Цепочка & Млн шагов & Макс. на $[0,30]$, \% & Ошибка при $t=30$, \%\\
+\midrule
+Со стартом на $T=5$ & 12,3 & 106,38 & 93,00\\
+Со стартом на $T=1$ & 30,0 & \lead{8,56} & \lead{3,24}\\
+\bottomrule
+\end{tabular}
+\par\raggedright
+\tworef
+\end{frame}
+
+\begin{frame}{Ошибка по этапам цепочки с коротким стартом}
+\small
+Вторая цепочка достигла $T=5$ за 10 млн шагов. Последующие переходы до $T=30$ заняли ещё 20 млн шагов. На каждом переходе использованы финальные веса предыдущего этапа и новый Adam.
+\fig{.51\textheight}{two-short-horizons}
+При переносе с $T=7$ на $T=9$ максимум ошибки на уже обученном интервале вырос с \pct{4{,}60} до \pct{9{,}54}. Начиная с $T=18$, ошибка на каждом добавленном участке оставалась ниже \pct{5}.
+\tworef
+\end{frame}
+
+\begin{frame}{Профили двухсолитонного поля на $T=30$}
+\small
+Максимальная ошибка модели по всему интервалу равна \pct{8{,}56} и достигается при $t=8{,}89$. Разность фаз даёт \pct{66{,}1} квадрата ошибки поля в этом срезе. При $t=30$ ошибка снижается до \pct{3{,}24}.
+\fig{.51\textheight}{two-profiles}
+При $t=30$ пики расположены на углах $\theta=\pm0{,}578$ у SSFM и $\theta=\pm0{,}586$ у PINN. Интенсивность обоих эталонных пиков равна 7,525. У PINN она составляет 7,532 и 7,530.
+\tworef
+\end{frame}
+
+\section{Параметризованная PINN}
+
+\begin{frame}{Постановка и протокол параметризованного обучения}
+\small
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.48\linewidth}
+\lead{Семейство импульсов}
+
+На вход одной сети подаются координата, время и начальная амплитуда $A\in[1{,}40;1{,}80]$. Ширина импульса $\sigma=0{,}329331$ и параметры уравнения фиксированы.
+
+\medskip
+Цепочка проходит горизонты $1\to2\to3\to4\to5$. На этапы выделено 2, 2, 3, 3 и 3 млн шагов. При каждом переносе используются финальные веса, а Adam запускается заново со скоростью $10^{-4}$.
+\end{column}
+\begin{column}{.48\linewidth}
+\lead{Проверка точности}
+
+Для каждой из 21 равномерно распределённых амплитуд SSFM рассчитан на 512 узлах с шагом $0{,}0005$ и срезами через $0{,}01$. Критерий --- максимум ошибки по всем амплитудам и временам не выше \pct{5}.
+
+\medskip
+Веса сохранялись через 20 тыс. шагов. Сначала ошибка оценивалась на границах диапазона амплитуд. Если этот максимум допускал улучшение результата или прохождение порога, проводилась проверка на всей сетке.
+\end{column}
+\end{columns}
+\paramref
+\end{frame}
+
+\begin{frame}{Лучшие и финальные веса параметризованной PINN}
+\small
+В таблице приведены максимальные ошибки комплексного поля на проверочной сетке. Столбец «Лучший шаг» указывает число шагов на данном горизонте.
+\medskip
+
+\centering
+\begin{tabular}{rrrrr}
+\toprule
+$T$ & Бюджет, млн шагов & Финал, \% & Лучший, \% & Лучший шаг, млн\\
+\midrule
+1 & 2,00 & 2,409 & 2,136 & 1,76\\
+2 & 2,00 & 3,987 & 3,403 & 1,76\\
+3 & 3,00 & 4,607 & 4,488 & 2,96\\
+4 & 3,00 & 5,048 & \lead{4,714} & 2,94\\
+5 & 3,00 & 5,372 & 5,372 & 3,00\\
+\bottomrule
+\end{tabular}
+\par\medskip\raggedright
+На $T=4$ веса после 2,94 млн шагов прошли порог \pct{5}. В следующий этап перенесены финальные веса с ошибкой \pct{5{,}048}. На $T=5$ лучшая проверенная ошибка составила \pct{5{,}372} в конце обучения. Сгущение сетки не изменило вывод о прохождении порога.
+\paramref
+\end{frame}
+
+\begin{frame}{Карты ошибки при $T=4$ и $T=5$}
+\small
+Карты показывают ошибку финальных моделей. Пунктир отмечает прежнюю границу обучения, белый контур соответствует ошибке \pct{5}.
+\fig{.55\textheight}{parameters-maps}
+На добавленном участке $(4,5]$ после переноса ошибка снизилась с \pct{31{,}89} до \pct{2{,}92}. Максимум на всём интервале, \pct{5{,}37}, остался на прежнем участке около $A=1{,}40$ и $t=1{,}88$.
+\paramref
+\end{frame}
+
+\section{Модель Паскуази}
+
+\begin{frame}{Уравнения связанных кольца и петли}
+\small
+Решатель реализует уравнения S16--S17 \href{https://doi.org/10.1038/s41566-019-0379-5}{Bao et al.} на пространственном периоде 1.
+\[
+\begin{aligned}
+ \partial_t a &=
+ -\frac{i\zeta_a}{2}\,\partial_x^2 a
+ -i|a|^2a-\kappa a
+ +\sqrt{\kappa}\sum_{p=-N}^{N}b_p,\\
+ \partial_t b_q &=
+ \left(\sigma-\frac{i\zeta_b}{2}\right)\partial_x^2 b_q
+ -v\,\partial_x b_q+[g+2\pi i(\Delta-q)]b_q
+ -\sum_{p=-N}^{N} b_p +\sqrt{\kappa}\,a.
+\end{aligned}
+\]
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.49\linewidth}
+\lead{Поля и координаты}\\
+$a(x,t)$ --- поле кольца, $b_q(x,t)$ --- поле супермоды петли. Индексы $p$ и $q$ пробегают $2N+1$ супермод от $-N$ до $N$. $x$ --- координата, $t$ --- время в оборотах петли, $i$ --- мнимая единица.
+\end{column}
+\begin{column}{.47\linewidth}
+\lead{Коэффициенты}\\
+$\zeta_a$ и $\zeta_b$ задают дисперсию кольца и петли, $\sigma$ --- спектральную фильтрацию в петле, $g$ --- усиление, $v$ --- рассогласование межмодовых интервалов, $\Delta$ --- отстройку, $\kappa$ --- параметр связи.
+\end{column}
+\end{columns}
+\pasref
+\end{frame}
+
+\begin{frame}{Реализация спектрального решателя}
+\small
+На равномерной периодической сетке используется расщепление Стрэнга. Шаг длины $h$ состоит из трёх операций.
+\medskip
+
+\begin{enumerate}
+ \item \textbf{Линейный полушаг.} Быстрое преобразование Фурье переводит поля в спектр. Для каждой пространственной гармоники $k$ применяется матричная экспонента
+ \[
+   \widehat{u}_k\longmapsto \exp(h L_k/2)\,\widehat{u}_k .
+ \]
+ Здесь $\widehat{u}_k$ --- вектор коэффициентов Фурье полей кольца и петли, $L_k$ --- матрица линейной части системы для гармоники $k$. Обратное преобразование возвращает поля на сетку.
+ \item \textbf{Нелинейный шаг.} Керровский член меняет фазу поля кольца: $a\longmapsto a\exp(-ih|a|^2)$, где $i$ --- мнимая единица, а $|a|^2$ --- интенсивность.
+ \item \textbf{Линейный полушаг.} Первая операция повторяется. Матричные экспоненты вычисляются один раз для каждой используемой длительности линейного шага.
+\end{enumerate}
+\smallskip
+
+{\scriptsize\color{sea}\href{https://github.com/ArtemGemuzov/lle-solver/blob/c9d1cd4/src/lle/numerics/pasquazi.py}{Реализация спектрального решателя} и
+\href{https://github.com/ArtemGemuzov/lle-solver/blob/c9d1cd4/src/lle/numerics/split_schemes.py}{схема Стрэнга}\par}
+\end{frame}
+
+\begin{frame}{Проверка решателя и сопоставление со спектром S3}
+\small
+\begin{columns}[c,onlytextwidth]
+\begin{column}{.54\linewidth}
+\fig[\linewidth]{.65\textheight}{pasquazi-sign}
+\end{column}
+\begin{column}{.43\linewidth}
+\lead{Проверка сходимости}
+
+На точном вращающемся решении уменьшение шага вдвое снижает ошибку комплексного поля примерно вчетверо. При сравнении с DOP853 для 11 супермод относительные ошибки кольца и петли составили $1{,}33\cdot10^{-6}$ и $2{,}29\cdot10^{-6}$ при шаге $0{,}001$ и времени $t=0{,}16$.
+
+\medskip
+\lead{Сопоставление с S3}
+
+При смене знака отстройки профиль и спектр приблизились к опубликованным. Расчётная частота вращения стала $-0{,}47379$ при $-0{,}4735$ на S3.
+\end{column}
+\end{columns}
+\pasref
+\end{frame}
+
+\end{document}
+
