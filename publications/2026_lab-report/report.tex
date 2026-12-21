@@ -1,4 +1,6 @@
 % Сборка из каталога отчёта: latexmk report.tex
+% Перед сборкой из корня: .venv/Scripts/python publications/2026_lab-report/export_figures.py
+% Если карты ещё нет, выполните первые две ячейки кода в ../2026-11-25_skoltech/figures.ipynb.
 \documentclass[a4paper,14pt,oneside,openany]{memoir}
 \usepackage[left=30mm, right=15mm, top=20mm, bottom=20mm]{geometry}
 \pagestyle{plain}
@@ -41,7 +43,7 @@
 \widowpenalty=10000
 \brokenpenalty=4991
 \usepackage{graphicx, caption, subcaption}
-\graphicspath{{provided-figures/}}
+\graphicspath{{figures/}}
 \captionsetup[figure]{font=small, width=\textwidth, name=Рисунок, justification=centering}
 \captionsetup[table]{singlelinecheck=false,font=small,width=\textwidth,justification=justified}
 \captiondelim{ --- }

@@ -16,4 +16,3 @@ __pycache__/
 /publications/**/figures/
 
 /publications/**/*.pdf
-!/publications/2026_lab-report/provided-figures/spectrum.pdf

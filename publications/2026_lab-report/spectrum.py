@@ -1,4 +1,4 @@
-"""Расчёт к рис. 2. Зависимости: numpy и matplotlib. Запуск: python spectrum.py."""
+"""Из корня: .venv/Scripts/python publications/2026_lab-report/spectrum.py"""
 from pathlib import Path
 import numpy as np,matplotlib.pyplot as plt
 N=512;x=np.arange(N)*2*np.pi/N-np.pi;k=np.fft.fftfreq(N)*N
@@ -23,4 +23,6 @@ for j in range(2):
  p.set(xlabel=r'Угол $\theta$, рад',ylabel='Время $t$',title=['а)  $A=1{,}6$','в)  $A=3{,}2$'][j]);fig.colorbar(im,ax=p,label=r'$|\psi|^2$',extend='max')
  s=abs(np.fft.fft(y[j])/N)**2;d=10*np.log10(s/s.max())
  q.vlines(k,-65,d,color='#204974',lw=1.5);q.scatter(k,d,s=8,color='#147771');q.set(xlim=(-31,31),ylim=(-65,3),xlabel=r'Номер моды $\mu$',ylabel='Мощность, дБ',title=['б)  $t=30$','г)  $t=30$'][j]);q.grid(alpha=.2)
-fig.savefig(Path(__file__).parent / 'provided-figures' / 'spectrum.pdf',dpi=210)
+output_dir = Path(__file__).parent / "figures"
+output_dir.mkdir(exist_ok=True)
+fig.savefig(output_dir / "spectrum.pdf", dpi=210)
