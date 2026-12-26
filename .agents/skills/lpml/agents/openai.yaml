@@ -1,0 +1,3 @@
+interface:
+  display_name: "Обучение на lpml"
+  short_description: "Запуск и проверка экспериментов PINN на GPU-сервере lpml"
