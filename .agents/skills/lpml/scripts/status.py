@@ -69,7 +69,13 @@ def chain_status(proc, script):
     events = tail(log) if log.is_file() else ""
     started = set(re.findall(r"(?:Starting|Finished) T=([\d.]+)", events))
     pending = None
-    if plan and (started or "Waiting for " in events):
+    stages = re.findall(r"(?m)^run_stage (\d+) (.+)$", source)
+    if stages:
+        current = re.findall(r"(?m)^(?:Starting|Finished) (\d+) ", events)
+        last = int(current[-1]) if current else 0
+        pending = [cmd for number, cmd in stages if int(number) > last]
+        budget = None
+    elif plan and (started or "Waiting for " in events):
         pending = [float(t) for t in plan[1].split() if t not in started]
     visible = re.search(
         rb"(?:^|\x00)CUDA_VISIBLE_DEVICES=([0-9,]+)\x00",

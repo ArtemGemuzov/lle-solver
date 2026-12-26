@@ -17,7 +17,9 @@
   исключены шаги родителя. `recent_steps_s` и `eta_seconds` опираются на время
   изменения последних двух или трех архивных снимков. При нехватке снимков
   прогноза нет. После паузы или копирования снимков он может быть неточным.
-- `chains` показывает работающие сценарии Bash из `runs/`. Для формата
+- `chains` показывает работающие сценарии Bash из `runs/`. Для скриптов
+  `launch.py` поле `pending` содержит команды еще не начатых этапов.
+  В них `"$previous"` обозначает Run предыдущего этапа. Для старого формата
   `for horizon in ...; do` список `pending` строится по плану и записям
   `chain.log`. Пустой список означает, что все этапы уже стартовали.
   `null` означает, что очередь определить не удалось. `visible_devices`
@@ -146,23 +148,42 @@ PY
    У этой серии свои горизонты и конфигурация. Для продолжения серии укажи
    `--from-run RUN_ID`.
 
-Пример ниже **запускает обучение** из [amplitude.yaml](../../../../experiments/11_pinn-pulse-parameters/amplitude.yaml).
-Выполняй его в Bash после активации окружения. Замени номер GPU и массив
-`args` на нужный режим из таблицы.
+Запускай [launch.py](../scripts/launch.py) из PowerShell в корне локального
+репозитория. Примеры с `--dry-run` показывают `run.sh` локально. Для запуска
+на сервере убери этот флаг после проверки GPU и параметров.
 
-```bash
-(
-set -e
-gpu=1
-args=(train --config experiments/11_pinn-pulse-parameters/amplitude.yaml)
-mkdir -p runs
-job=$(mktemp -d runs/.pinn.XXXXXXXX)
-CUDA_VISIBLE_DEVICES="$gpu" nohup python -u -m lle.cli pinn "${args[@]}" \
-    > "$job/training.log" 2>&1 < /dev/null &
-pid=$!
-printf 'PID=%s log=%s/training.log\n' "$pid" "$job"
-)
+```powershell
+$launch = '.agents/skills/lpml/scripts/launch.py'
+.venv/Scripts/python $launch --gpu 1 --dry-run 'train --config experiments/11_pinn-pulse-parameters/amplitude.yaml'
+.venv/Scripts/python $launch --gpu 1 --dry-run 'resume RUN_ID'
+.venv/Scripts/python $launch --gpu 1 --dry-run 'extend RUN_ID --steps 10000'
 ```
+
+Пример цепочки с переносом на два горизонта и дополнительными шагами Adam.
+
+```powershell
+.venv/Scripts/python .agents/skills/lpml/scripts/launch.py --gpu 1 --dry-run `
+    'transfer RUN_ID domain.time_end=6 training.iterations=3000000' `
+    'transfer domain.time_end=7 training.iterations=3000000' `
+    'extend --steps 100000'
+```
+
+- Каждый аргумент в кавычках задает одну команду. Префикс `lle pinn` допустим.
+  Используй пути от корня проекта на сервере. Для пробелов внутри значения
+  нужны внутренние кавычки, например `'train "pulse_ranges.width=[0.30, 0.36]"'`.
+- Укажи ID сразу после `resume`, а также после первого `transfer` или `extend`,
+  если с него начинается цепочка. На следующих этапах `transfer` и `extend`
+  без ID используют предыдущий Run. Явный ID задает другого родителя.
+  Каждый `train` начинает независимое обучение.
+- Скрипт запускает первый этап сразу. Занятость GPU и завершение явно
+  указанного родителя проверь до отправки. Проверка параметров YAML выполняется
+  серверным CLI при старте соответствующего этапа.
+- Ответ JSON содержит PID сценария Bash, GPU, пути к общему `chain.log`
+  и первому `01.log`. В этом же каталоге `runs/.pinn.XXXXXXXX/` лежат
+  `run.sh`, `pid` и логи следующих этапов `02.log`, `03.log` и т.д.
+  После успешного выхода CLI сценарий берет Run ID из лога, проверяет
+  статус `complete` и наличие `checkpoint.pt`. При ошибке цепочка останавливается.
+  Найди номер этапа в `chain.log` и открой соответствующий лог.
 
 После запуска проверь процесс и лог, как описано выше. Запись PID подтверждает
 только создание фонового процесса. В логе должны появиться ID, устройство
