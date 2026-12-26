@@ -4,6 +4,7 @@ from typing import Annotated, Self
 from pydantic import Field, model_validator
 
 from lle.config import Config
+from lle.numerics.ssfm import recording_steps
 from lle.physics.initial import PulseRanges
 from lle.physics.problem import LLEProblem
 from lle.pinn.parameters import (
@@ -116,6 +117,32 @@ class PinnSamplingConfig(Config):
     rad: RADConfig | None = None
 
 
+class ProbeConfig(Config):
+    every_steps: int = Field(default=100, ge=1)
+    times: list[Annotated[float, Field(ge=0)]] = Field(min_length=1)
+    theta: float = 0.0
+
+
+class GradientConfig(Config):
+    every_steps: int = Field(default=1000, ge=1)
+    time_splits: list[Annotated[float, Field(gt=0)]] = Field(default_factory=list)
+    num_points: int = Field(default=64, ge=2)
+    times_per_band: int = Field(default=16, ge=1)
+
+
+class ReferenceConfig(Config):
+    every_steps: int = Field(default=5000, ge=1)
+    num_points: int = Field(default=512, ge=2)
+    time_step: float = Field(default=0.0005, gt=0)
+    interval: float = Field(default=0.01, gt=0)
+
+
+class DiagnosticsConfig(Config):
+    probes: ProbeConfig | None = None
+    gradients: GradientConfig | None = None
+    ssfm: ReferenceConfig | None = None
+
+
 Bounds = Annotated[tuple[float, float], Field(strict=False)]
 
 
@@ -138,6 +165,27 @@ class PinnGaussianConfig(Config):
     loss: PinnLossConfig = Field(default_factory=PinnLossConfig)
     checkpoint: PinnCheckpointConfig = Field(default_factory=PinnCheckpointConfig)
     sampling: PinnSamplingConfig = Field(default_factory=PinnSamplingConfig)
+    diagnostics: DiagnosticsConfig = Field(default_factory=DiagnosticsConfig)
+
+    @model_validator(mode="after")
+    def validate_diagnostics(self) -> Self:
+        end = self.domain.time_end
+        if probes := self.diagnostics.probes:
+            if max(probes.times) > end or len(set(probes.times)) != len(probes.times):
+                raise ValueError(
+                    "Probe times must be distinct and within [0, time_end]"
+                )
+            if not -self.domain.length / 2 <= probes.theta < self.domain.length / 2:
+                raise ValueError("Probe theta must lie in [-length/2, length/2)")
+        if gradients := self.diagnostics.gradients:
+            splits = gradients.time_splits
+            if splits != sorted(set(splits)) or (splits and splits[-1] >= end):
+                raise ValueError(
+                    "Gradient splits must increase strictly inside (0, time_end)"
+                )
+        if ref := self.diagnostics.ssfm:
+            recording_steps(end, ref.interval, ref.time_step)
+        return self
 
     def to_problem(self) -> LLEProblem:
         return gaussian_problem(

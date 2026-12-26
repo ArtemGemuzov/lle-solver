@@ -45,6 +45,7 @@ class PinnSolution:
 
 
 class TrainingEvents(TypedDict, total=False):
+    diagnostics: dde.callbacks.Callback
     on_stage_end: Callable[[dde.Model, CausalStage], None]
     on_checkpoint: Callable[[dict], None]
     checkpoint_every: int | tuple[int, ...]
@@ -121,6 +122,7 @@ def _fit(session: PinnTraining, events: TrainingEvents) -> PinnSolution:
             callback(state)
 
     history = session.fit(
+        diagnostics=events.get("diagnostics"),
         on_checkpoint=report if callback is not None else None,
         checkpoint_every=events.get("checkpoint_every", 1000),
     )

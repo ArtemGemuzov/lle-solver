@@ -14,6 +14,7 @@ from lle.runs.checkpoint import load_checkpoint
 from lle.runs.runs import PROJECT_ROOT, Run, create_run, get_run, resume_run
 from lle.workflows.pinn_gaussian.config import PinnGaussianConfig
 
+from .diagnostics import TrainingDiagnostics, restore_diagnostics
 from .outputs import (
     checkpoint_path,
     save_results,
@@ -72,7 +73,7 @@ def _keywords(run: Run, config: PinnGaussianConfig) -> solver.TrainingKeywords:
     _record_runtime(run)
     training = config.training
     checkpoint = config.checkpoint
-    return {
+    keywords: solver.TrainingKeywords = {
         "interior_points": config.domain.interior_points,
         "initial_points": config.domain.initial_points,
         "learning_rate": training.learning_rate,
@@ -93,6 +94,10 @@ def _keywords(run: Run, config: PinnGaussianConfig) -> solver.TrainingKeywords:
         if checkpoint.keep_snapshot_every_steps is not None
         else checkpoint.update_latest_every_steps,
     }
+    options = config.diagnostics
+    if options.probes or options.gradients or options.ssfm:
+        keywords["diagnostics"] = TrainingDiagnostics(run.path, config)
+    return keywords
 
 
 def clear_resumed_outputs(path: Path, completed_stages: int) -> None:
@@ -136,6 +141,9 @@ def resume(source: Run | str) -> Run:
                 "Checkpoint configuration differs from the run configuration"
             )
         schedule = saved["schedule"]
+        restore_diagnostics(
+            config.diagnostics, run.path, run.path, saved["train_state"]["step"]
+        )
         clear_resumed_outputs(run.path, len(schedule["history"]) if schedule else 0)
         solution = solver.resume(
             *_inputs(config),
@@ -170,6 +178,9 @@ def extend(
         "parent_mode": "extend",
     }
     with create_run(config, script=script, extra_metadata=metadata) as run:
+        restore_diagnostics(
+            config.diagnostics, source.path, run.path, parent["train_state"]["step"]
+        )
         save_training_checkpoint(run, config, parent)
         solution = solver.extend(
             *_inputs(config), state=parent, steps=steps, **_keywords(run, config)

@@ -1,6 +1,7 @@
 """Обучение модели и предсказание поля без зависимости от Run."""
 
 from collections.abc import Callable, Sequence
+from typing import cast
 
 import deepxde as dde
 import numpy as np
@@ -33,7 +34,8 @@ def configure_adam(
     weight = 1.0 if isinstance(model.data, ReLoBRaLoTimePDE) else initial_weight
     model.compile("adam", lr=learning_rate, loss_weights=[1.0, 1.0, weight, weight])
     if isinstance(model.data, (ReLoBRaLoTimePDE, CausalTimePDE)):
-        model.opt.register_step_pre_hook(model.data.before_optimizer_step)
+        optimizer = cast(torch.optim.Optimizer, model.opt)
+        optimizer.register_step_pre_hook(model.data.before_optimizer_step)
 
 
 def predict_evolution(
@@ -126,11 +128,14 @@ class PinnTraining:
     def fit(
         self,
         *,
+        diagnostics: dde.callbacks.Callback | None = None,
         on_checkpoint: Callable[[dict], None] | None = None,
         checkpoint_every: int | tuple[int, ...] = 1000,
     ) -> LossHistory:
         checkpoint = None
         callbacks = list(self.callbacks)
+        if diagnostics is not None:
+            callbacks.append(diagnostics)
         if on_checkpoint is not None:
             checkpoint = TrainingCheckpoint(self, checkpoint_every, on_checkpoint)
             callbacks.append(checkpoint)
@@ -151,6 +156,8 @@ class PinnTraining:
 
 class TrainingCheckpoint(dde.callbacks.Callback):
     """Передает снимок состояния после обновления точек и завершения стадий."""
+
+    model: dde.Model
 
     def __init__(
         self,

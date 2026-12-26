@@ -1,0 +1,52 @@
+equation:
+  pump_amplitude: 2.0
+  detuning: 3.0
+  beta2: -0.1
+initial:
+  amplitude: 1.6
+  width: 0.32933120784708886
+domain:
+  time_end: 5.0
+  interior_points: 32768
+  initial_points: 256
+network:
+  hidden_layers: 4
+  hidden_width: 64
+  spatial_harmonics: 4
+  initial_condition: soft
+training:
+  iterations: 2000000
+  learning_rate: 0.001
+  initial_weight: 10.0
+  resample_every: 100
+  log_every: 100
+  seed: 42
+sampling:
+  rad:
+    candidate_points: 131072
+    replace: false
+    batch_size: 8192
+    power: 1.0
+    uniform_fraction: 0.5
+    warmup_steps: 5000
+recording:
+  interval: 0.01
+  num_points: 512
+checkpoint:
+  update_latest_every_steps: 1000
+  keep_snapshot_every_steps: 10000
+diagnostics:
+  probes:
+    every_steps: 100
+    theta: 0.0
+    times: [0.0, 0.25, 1.48, 3.50, 3.79, 5.0]
+  gradients:
+    every_steps: 1000
+    time_splits: [1.0, 3.0]
+    num_points: 64
+    times_per_band: 16
+  ssfm:
+    every_steps: 5000
+    num_points: 512
+    time_step: 0.0005
+    interval: 0.01

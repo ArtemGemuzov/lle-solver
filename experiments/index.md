@@ -13,5 +13,6 @@
 11. [Ступенчатое обучение PINN по амплитуде импульса](11_pinn-pulse-parameters/pinn-pulse-parameters.ipynb)
 12. [Прямое и ступенчатое обучение PINN при равном бюджете](12_pinn-training-strategies/pinn-training-strategies.ipynb)
 13. [Ступенчатое обучение PINN в двухсолитонном режиме](13_pinn-multisoliton/pinn-multisoliton.ipynb)
+14. Диагностика плато при обучении PINN ([конфигурация](14_pinn-plateau/plateau.yaml), [запуск и журналы](../README.md#диагностика-обучения-pinn))
 
 К эксперименту 5: [перенос PINN на другой временной интервал](05_pinn-single-soliton/time-transfer.md) — математический вывод преобразования весов, сохраняющего предсказание комплексного поля при смене нормировки времени.
