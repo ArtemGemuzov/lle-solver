@@ -12,6 +12,8 @@ from .config import PinnGaussianConfig
 if TYPE_CHECKING:
     from lle.runs.runs import Run
 
+    from .config import ExtensionConfig
+
 __all__ = ["PinnGaussianConfig", "train", "train_run", "resume", "extend", "transfer"]
 
 
@@ -32,15 +34,26 @@ def resume(source: Run | str) -> Run:
     return execute(source)
 
 
-def extend(source: Run | str, steps: int, *, from_step: int | None = None) -> Run:
+def extend(
+    source: Run | str,
+    steps: int,
+    *,
+    from_step: int | None = None,
+    options: ExtensionConfig | None = None,
+) -> Run:
     """Добавляет шаги обучения в новом дочернем Run."""
     from .workflow import extend as execute
 
-    return execute(source, steps, from_step=from_step)
+    return execute(source, steps, from_step=from_step, options=options)
 
 
-def transfer(source: Run | str, config: PinnGaussianConfig | None = None) -> Run:
+def transfer(
+    source: Run | str,
+    config: PinnGaussianConfig | None = None,
+    *,
+    from_step: int | None = None,
+) -> Run:
     """Переносит веса в новый Run с новым состоянием оптимизатора."""
     from .workflow import transfer as execute
 
-    return execute(source, config)
+    return execute(source, config, from_step=from_step)

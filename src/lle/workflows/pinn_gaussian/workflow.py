@@ -4,6 +4,7 @@ import shutil
 from functools import partial
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from lle.pinn import solver
@@ -12,7 +13,7 @@ from lle.pinn.model import build_problem_network
 from lle.pinn.parameters import NetworkParameters, RADParameters
 from lle.runs.checkpoint import load_checkpoint
 from lle.runs.runs import PROJECT_ROOT, Run, create_run, get_run, resume_run
-from lle.workflows.pinn_gaussian.config import PinnGaussianConfig
+from lle.workflows.pinn_gaussian.config import ExtensionConfig, PinnGaussianConfig
 
 from .diagnostics import TrainingDiagnostics, restore_diagnostics
 from .outputs import (
@@ -95,7 +96,7 @@ def _keywords(run: Run, config: PinnGaussianConfig) -> solver.TrainingKeywords:
         else checkpoint.update_latest_every_steps,
     }
     options = config.diagnostics
-    if options.probes or options.gradients or options.ssfm:
+    if options.model_dump(exclude_none=True):
         keywords["diagnostics"] = TrainingDiagnostics(run.path, config)
     return keywords
 
@@ -155,32 +156,59 @@ def resume(source: Run | str) -> Run:
     return run
 
 
+def _parent_checkpoint(source: Run, from_step: int | None) -> dict:
+    parent = load_checkpoint(checkpoint_path(source, from_step))
+    if from_step is not None and parent["train_state"]["step"] != from_step:
+        raise ValueError("Archived checkpoint step differs from the requested step")
+    return parent
+
+
 def extend(
     source: Run | str,
     steps: int,
     *,
     from_step: int | None = None,
+    options: ExtensionConfig | None = None,
     script: str | Path = DEFAULT_SCRIPT,
 ) -> Run:
     """Создаёт дочерний Run с дополнительными шагами и состоянием Adam."""
     source = _source(source)
-    parent = load_checkpoint(checkpoint_path(source, from_step))
-    if from_step is not None and parent["train_state"]["step"] != from_step:
-        raise ValueError("Archived checkpoint step differs from the requested step")
+    parent = _parent_checkpoint(source, from_step)
+    options = options or ExtensionConfig()
     source_config = PinnGaussianConfig.model_validate(parent["config"])
     budget = solver.extension_budget(parent, steps, source_config.loss_parameters())
     parameters = source_config.model_dump(mode="json")
     parameters["training"]["iterations"] = budget
+    if options.log_every is not None:
+        parameters["training"]["log_every"] = options.log_every
+    if options.checkpoint is not None:
+        parameters["checkpoint"] = options.checkpoint.model_dump()
+    if options.diagnostics is not None:
+        parameters["diagnostics"] = options.diagnostics.model_dump()
     config = PinnGaussianConfig.model_validate(parameters)
-    metadata = {
+    # Меняем только загруженную копию, до записи стартового снимка дочернего Run.
+    if options.reset_adam:
+        parent["optimizer"]["state"].clear()
+    if options.freeze_points or options.rad_seed is not None:
+        sampling = parent.get("sampling")
+        if not sampling or sampling["kind"] != "rad":
+            raise ValueError("Sampling interventions require a RAD checkpoint")
+        sampling["frozen"] = options.freeze_points
+        if options.rad_seed is not None:
+            sampling["rng"] = np.random.default_rng(
+                options.rad_seed
+            ).bit_generator.state
+    metadata: dict[str, object] = {
         "parent_run_id": source.id,
         "parent_step": parent["train_state"]["step"],
         "parent_mode": "extend",
+        "extension": options.model_dump(mode="json", exclude_defaults=True),
     }
     with create_run(config, script=script, extra_metadata=metadata) as run:
-        restore_diagnostics(
-            config.diagnostics, source.path, run.path, parent["train_state"]["step"]
-        )
+        if options.diagnostics is None:
+            restore_diagnostics(
+                config.diagnostics, source.path, run.path, parent["train_state"]["step"]
+            )
         save_training_checkpoint(run, config, parent)
         solution = solver.extend(
             *_inputs(config), state=parent, steps=steps, **_keywords(run, config)
@@ -193,13 +221,14 @@ def transfer(
     source: Run | str,
     config: PinnGaussianConfig | None = None,
     *,
+    from_step: int | None = None,
     script: str | Path = DEFAULT_SCRIPT,
 ) -> Run:
     """Переносит веса в новый Run; оптимизатор и счётчики создаются заново."""
     source = _source(source)
     if config is None:
         config = source.load_config(PinnGaussianConfig)
-    parent = load_checkpoint(source.path / "checkpoint.pt")
+    parent = _parent_checkpoint(source, from_step)
     source_config = PinnGaussianConfig.model_validate(parent["config"])
     if source_config.network != config.network:
         raise ValueError("Weight transfer requires matching network architectures")

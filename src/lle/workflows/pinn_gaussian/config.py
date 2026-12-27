@@ -138,9 +138,28 @@ class ReferenceConfig(Config):
 
 
 class DiagnosticsConfig(Config):
+    profile_every_steps: int | None = Field(default=None, ge=1)
+    field_every_steps: int | None = Field(default=None, ge=1)
     probes: ProbeConfig | None = None
     gradients: GradientConfig | None = None
     ssfm: ReferenceConfig | None = None
+
+
+class ExtensionConfig(Config):
+    """Изменения при ответвлении от сохраненного состояния обучения."""
+
+    diagnostics: DiagnosticsConfig | None = None
+    checkpoint: PinnCheckpointConfig | None = None
+    log_every: int | None = Field(default=None, ge=1)
+    reset_adam: bool = False
+    rad_seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
+    freeze_points: bool = False
+
+    @model_validator(mode="after")
+    def validate_sampling(self) -> Self:
+        if self.freeze_points and self.rad_seed is not None:
+            raise ValueError("Cannot reseed RAD with frozen points")
+        return self
 
 
 Bounds = Annotated[tuple[float, float], Field(strict=False)]

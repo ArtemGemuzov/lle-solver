@@ -10,15 +10,23 @@ from lle.numerics.ssfm import solve_strang_rk4
 from lle.physics.initial import GaussianPulseFamily
 from lle.pinn.diagnostics import GradientProbe
 from lle.pinn.training import predict_evolution
+from lle.storage import save_evolution
 
 from .config import DiagnosticsConfig, PinnGaussianConfig
+from .outputs import predict
 
 
 def restore_diagnostics(
     options: DiagnosticsConfig, source: Path, target: Path, step: int
 ) -> None:
     """Оставляет в журнале только измерения до выбранного чекпоинта включительно."""
+    if source == target and options.field_every_steps:
+        for folder in (target / "fields").glob("step_*"):
+            number = folder.name.removeprefix("step_")
+            if number.isdigit() and int(number) > step:
+                (folder / "field_evolution.npz").unlink(missing_ok=True)
     for name, settings in (
+        ("profiles.csv", options.profile_every_steps),
         ("probes.csv", options.probes),
         ("gradients.csv", options.gradients),
         ("ssfm_errors.csv", options.ssfm),
@@ -45,6 +53,7 @@ class TrainingDiagnostics(dde.callbacks.Callback):
     def __init__(self, path: Path, config: PinnGaussianConfig):
         super().__init__()
         self.path = path
+        self.config = config
         self.options = config.diagnostics
         problem = config.to_problem()
         initial = problem.initial
@@ -79,8 +88,7 @@ class TrainingDiagnostics(dde.callbacks.Callback):
             writer.writerows(rows)
 
     def on_train_begin(self):
-        if self.model.train_state.step == 0:
-            self._fields(0)
+        self._fields(self.model.train_state.step, initial=True)
 
     def on_epoch_begin(self):
         grad = self.options.gradients
@@ -97,17 +105,35 @@ class TrainingDiagnostics(dde.callbacks.Callback):
             self._append("gradients.csv", ["step", *row], [[step, *row.values()]])
         self._fields(step)
 
-    def _fields(self, step: int):
+    def _fields(self, step: int, *, initial: bool = False):
+        def due(period: int | None, name: str) -> bool:
+            if period is None:
+                return False
+            if initial:
+                return not (self.path / name).exists()
+            return step % period == 0
+
         probes = self.options.probes
         ref = self.options.ssfm
-        if probes and step % probes.every_steps:
+        if probes and not due(probes.every_steps, "probes.csv"):
             probes = None
-        reference_due = ref is not None and step % ref.every_steps == 0
-        if not (probes or reference_due):
+        reference_due = ref is not None and due(ref.every_steps, "ssfm_errors.csv")
+        profile_due = due(self.options.profile_every_steps, "profiles.csv")
+        field_due = due(self.options.field_every_steps, "fields")
+        if not (probes or reference_due or profile_due or field_due):
             return
         net = self.model.net
         training = net.training
         try:
+            evolution = None
+            if profile_due or field_due:
+                evolution = predict(self.model, self.config)
+                if profile_due:
+                    self._profile(step, evolution)
+                if field_due:
+                    folder = self.path / "fields" / f"step_{step:09d}"
+                    folder.mkdir(parents=True, exist_ok=True)
+                    save_evolution(folder, evolution)
             if probes:
                 field = predict_evolution(
                     net,
@@ -133,20 +159,47 @@ class TrainingDiagnostics(dde.callbacks.Callback):
                     ),
                 )
             if reference_due:
-                self._errors(step)
+                self._errors(step, evolution)
         finally:
             if net.training != training:
                 net.train(training)
 
-    def _errors(self, step: int):
-        reference = self.reference
-        field = predict_evolution(
-            self.model.net,
-            theta=reference.theta,
-            times=reference.times,
-            amplitude=self.amplitude,
-            width=self.width,
+    def _profile(self, step, field):
+        # На нечетной сетке центр кольца лежит между узлами.
+        n = len(field.theta)
+        if n % 2:
+            center = predict_evolution(
+                self.model.net,
+                theta=[0.0],
+                times=field.times,
+                amplitude=self.amplitude,
+                width=self.width,
+            ).values[:, 0]
+        else:
+            center = field.values[:, n // 2]
+        peak = field.intensity.values.max(axis=1)
+        self._append(
+            "profiles.csv",
+            ["step", "t", "peak", "center_u", "center_v"],
+            (
+                (step, t, value, z.real, z.imag)
+                for t, value, z in zip(field.times, peak, center, strict=True)
+            ),
         )
+
+    def _errors(self, step: int, field):
+        reference = self.reference
+        if field is None or not (
+            np.array_equal(field.theta, reference.theta)
+            and np.array_equal(field.times, reference.times)
+        ):
+            field = predict_evolution(
+                self.model.net,
+                theta=reference.theta,
+                times=reference.times,
+                amplitude=self.amplitude,
+                width=self.width,
+            )
         expected = reference.values
         actual = field.values
         error = np.linalg.norm(actual - expected, axis=1)

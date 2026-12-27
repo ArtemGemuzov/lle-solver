@@ -1,0 +1,14 @@
+log_every: 10
+checkpoint:
+  update_latest_every_steps: 100
+  keep_snapshot_every_steps: 100
+diagnostics:
+  profile_every_steps: 10
+  field_every_steps: 100
+  gradients:
+    every_steps: 10
+    time_splits: [1.0, 3.0]
+    num_points: 64
+    times_per_band: 16
+  ssfm:
+    every_steps: 100

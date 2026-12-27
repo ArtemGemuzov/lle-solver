@@ -5,6 +5,7 @@ from time import perf_counter
 
 import deepxde as dde
 import numpy as np
+from deepxde import config as dde_config
 
 from lle.pinn.geometry import PulseGeometry
 from lle.pinn.model import evaluate_residual
@@ -28,6 +29,8 @@ def residual_probabilities(residual, power: float, uniform_fraction: float):
 
 class RADSampler(dde.callbacks.PDEPointResampler):
     """Обновляет PDE-точки, сохраняя IC-выборку и тестовую сетку."""
+
+    model: dde.Model
 
     def __init__(
         self,
@@ -54,12 +57,14 @@ class RADSampler(dde.callbacks.PDEPointResampler):
         self.warmup_steps = warmup_steps
         self.rng = np.random.default_rng(seed)
         self.last_update = None
+        self.frozen = False
         self.history = []
 
     def state_dict(self):
         return deepcopy(
             {
                 "kind": "rad",
+                "frozen": self.frozen,
                 "counter": self.epochs_since_last_resample,
                 "rng": self.rng.bit_generator.state,
                 "last_update": self.last_update,
@@ -68,6 +73,7 @@ class RADSampler(dde.callbacks.PDEPointResampler):
         )
 
     def load_state_dict(self, state):
+        self.frozen = state.get("frozen", False)
         self.epochs_since_last_resample = state["counter"]
         self.rng.bit_generator.state = deepcopy(state["rng"])
         self.last_update = state["last_update"]
@@ -75,10 +81,12 @@ class RADSampler(dde.callbacks.PDEPointResampler):
 
     def on_train_begin(self):
         super().on_train_begin()
-        if self.warmup_steps == 0 and self.last_update is None:
+        if not self.frozen and self.warmup_steps == 0 and self.last_update is None:
             self.update_points()
 
     def on_epoch_end(self):
+        if self.frozen:
+            return
         step = self.model.train_state.step
         if step < self.warmup_steps:
             super().on_epoch_end()
@@ -93,7 +101,7 @@ class RADSampler(dde.callbacks.PDEPointResampler):
             [-self.length / 2, 0],
             [self.length / 2, self.time_end],
             size=(self.candidate_points, 2),
-        ).astype(dde.config.real(np))
+        ).astype(dde_config.real(np))
         if isinstance(data.geom, PulseGeometry):
             points = data.geom.with_parameters(points, self.rng)
         residuals = []
