@@ -27,6 +27,7 @@ class PinnNetworkConfig(Config):
     hidden_width: int = Field(default=64, ge=1)
     spatial_harmonics: int = Field(default=4, ge=1)
     initial_condition: InitialConditionMode = "soft"
+    tanh_float64: bool = False
 
 
 class PinnTrainingConfig(Config):
@@ -151,6 +152,7 @@ class ExtensionConfig(Config):
     diagnostics: DiagnosticsConfig | None = None
     checkpoint: PinnCheckpointConfig | None = None
     log_every: int | None = Field(default=None, ge=1)
+    tanh_float64: bool | None = None
     reset_adam: bool = False
     rad_seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
     freeze_points: bool = False

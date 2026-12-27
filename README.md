@@ -149,6 +149,21 @@ lle pinn extend RUN_ID --steps 80000
 lle pinn transfer RUN_ID domain.time_end=4.5 training.iterations=20000
 ```
 
+Для вычисления `tanh` скрытых слоев в двойной точности включите
+`network.tanh_float64`. Результат каждой активации приводится к типу входа.
+Веса и линейные слои сохраняют исходную точность. По умолчанию используется
+обычный `tanh`, в том числе при чтении старых конфигураций.
+
+```bash
+lle pinn train network.tanh_float64=true
+lle pinn transfer RUN_ID network.tanh_float64=true
+lle pinn extend RUN_ID --steps 10000 tanh_float64=true
+```
+
+`resume` восстанавливает режим из чекпоинта. При `extend` он наследуется,
+если не указать `tanh_float64=true` или `tanh_float64=false`. Смена режима
+может изменить траекторию обучения даже при тех же весах и состоянии Adam.
+
 Для обучения одной сети на семействе гауссовых импульсов задайте
 `pulse_ranges.amplitude` и/или `pulse_ranges.width` в YAML. Каждый диапазон
 дает один дополнительный вход сети. Значения из `initial` задают импульс для

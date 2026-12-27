@@ -29,13 +29,23 @@ class FieldNetwork(FNN):
         )
 
 
+def _tanh_float64(x: torch.Tensor) -> torch.Tensor:
+    """Вычисляет tanh в float64 и возвращает результат в точности входа."""
+    return x.double().tanh().to(dtype=x.dtype)
+
+
 def build_network(
-    *, input_size: int, hidden_layers: int, hidden_width: int, output_size: int = 2
+    *,
+    input_size: int,
+    hidden_layers: int,
+    hidden_width: int,
+    output_size: int = 2,
+    tanh_float64: bool = False,
 ) -> FNN:
     """Создаёт FNN; преобразование входа выбирает вызывающий код."""
     return FieldNetwork(
         [input_size] + [hidden_width] * hidden_layers + [output_size],
-        "tanh",
+        _tanh_float64 if tanh_float64 else "tanh",
         "Glorot normal",
     )
 
@@ -182,12 +192,17 @@ def build_model(
 
 
 def build_periodic_network(
-    features: PeriodicFeatures, *, hidden_layers: int, hidden_width: int
+    features: PeriodicFeatures,
+    *,
+    hidden_layers: int,
+    hidden_width: int,
+    tanh_float64: bool = False,
 ) -> FNN:
     net = build_network(
         input_size=features.output_size,
         hidden_layers=hidden_layers,
         hidden_width=hidden_width,
+        tanh_float64=tanh_float64,
     )
     net.apply_feature_transform(features)
     return net
@@ -221,6 +236,7 @@ def build_problem_network(
         features,
         hidden_layers=parameters.hidden_layers,
         hidden_width=parameters.hidden_width,
+        tanh_float64=parameters.tanh_float64,
     )
     if parameters.initial_condition == "hard":
         if not isinstance(problem.initial, GaussianPulse):

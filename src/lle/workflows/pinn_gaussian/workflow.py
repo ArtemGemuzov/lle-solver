@@ -179,6 +179,8 @@ def extend(
     budget = solver.extension_budget(parent, steps, source_config.loss_parameters())
     parameters = source_config.model_dump(mode="json")
     parameters["training"]["iterations"] = budget
+    if options.tanh_float64 is not None:
+        parameters["network"]["tanh_float64"] = options.tanh_float64
     if options.log_every is not None:
         parameters["training"]["log_every"] = options.log_every
     if options.checkpoint is not None:
@@ -230,7 +232,10 @@ def transfer(
         config = source.load_config(PinnGaussianConfig)
     parent = _parent_checkpoint(source, from_step)
     source_config = PinnGaussianConfig.model_validate(parent["config"])
-    if source_config.network != config.network:
+    architecture = source_config.network.model_copy(
+        update={"tanh_float64": config.network.tanh_float64}
+    )
+    if architecture != config.network:
         raise ValueError("Weight transfer requires matching network architectures")
     if source_config.domain.length != config.domain.length:
         raise ValueError("Weight transfer requires matching domain.length")

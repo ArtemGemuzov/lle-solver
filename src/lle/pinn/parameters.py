@@ -23,11 +23,14 @@ class NetworkParameters:
     hidden_width: int = 64
     spatial_harmonics: int = 4
     initial_condition: InitialConditionMode = "soft"
+    tanh_float64: bool = False
 
     def __post_init__(self) -> None:
         _integer("hidden_layers", self.hidden_layers, 1)
         _integer("hidden_width", self.hidden_width, 1)
         _integer("spatial_harmonics", self.spatial_harmonics, 1)
+        if type(self.tanh_float64) is not bool:
+            raise ValueError("tanh_float64 must be a boolean")
         if self.initial_condition not in ("soft", "hard"):
             raise ValueError("initial_condition must be 'soft' or 'hard'")
 

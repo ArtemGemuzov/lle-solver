@@ -334,6 +334,45 @@ class WorkflowsTest(unittest.TestCase):
         self.assertEqual(child.state["train_state"]["step"], 2)
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_tanh_float64_derivatives(self):
+        net = build_network(
+            input_size=1, hidden_layers=1, hidden_width=4, tanh_float64=True
+        )
+        x = torch.linspace(-5, 5, 101, dtype=torch.float32, requires_grad=True)
+        y = net.activation(x)
+        first = torch.autograd.grad(y.sum(), x, create_graph=True)[0]
+        second = torch.autograd.grad(first.sum(), x)[0]
+        ref = x.detach().double().tanh()
+        for actual, expected in (
+            (y, ref),
+            (first, 1 - ref.square()),
+            (second, -2 * ref * (1 - ref.square())),
+        ):
+            torch.testing.assert_close(actual, expected.float(), rtol=2e-6, atol=1e-10)
+        self.assertEqual(y.dtype, x.dtype)
+        self.assertEqual(net.activation(x.double()).dtype, torch.float64)
+
+    def test_tanh_float64_checkpoint_and_transfer(self):
+        from lle.workflows.pinn_gaussian.workflow import load_network
+
+        config = self.config(steps=2)
+        self.assertFalse(config.network.tanh_float64)
+        parent = pinn_gaussian.train(config)
+        main(["pinn", "extend", parent.id, "--steps", "2", "tanh_float64=true"])
+        child = runs.list_runs()[-1]
+        inherited = pinn_gaussian.extend(child, 2)
+        main(["pinn", "transfer", parent.id, "network.tanh_float64=true"])
+        transferred = runs.list_runs()[-1]
+        for run in (child, inherited, transferred):
+            saved = load_checkpoint(run.path / "checkpoint.pt")
+            self.assertTrue(saved["config"]["network"]["tanh_float64"])
+            net = load_network(run)
+            x = torch.linspace(-4, 4, 1024, dtype=torch.float32)
+            self.assertTrue(torch.equal(net.activation(x), x.double().tanh().float()))
+        main(["pinn", "extend", child.id, "--steps", "1", "tanh_float64=false"])
+        reverted = runs.list_runs()[-1]
+        self.assertFalse(reverted.load_config(pinn_gaussian.PinnGaussianConfig).network.tanh_float64)
+
     def test_extend_matches_uninterrupted(self):
         full = pinn_gaussian.train(self.config())
         short = pinn_gaussian.train(self.config(3))

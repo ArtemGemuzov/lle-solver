@@ -1,4 +1,6 @@
 """Примеры из корня проекта:
+lle pinn train network.tanh_float64=true
+lle pinn extend RUN_ID --steps 10000 tanh_float64=true
 lle pinn extend RUN_ID --from-step 850000 --steps 20000 --config experiments/14_pinn-plateau/transition.yaml
 lle pinn transfer RUN_ID --from-step 850000 domain.time_end=5.5
 """
@@ -113,7 +115,10 @@ def main(argv: Sequence[str] | None = None) -> None:
             type=int,
             help="Шаг архивного чекпоинта родительского запуска",
         )
-    extend.description = "Настройки продолжения: diagnostics, checkpoint, log_every, reset_adam, rad_seed, freeze_points."
+    extend.description = (
+        "Настройки продолжения: diagnostics, checkpoint, log_every, "
+        "tanh_float64, reset_adam, rad_seed, freeze_points."
+    )
 
     tokens = list(sys.argv[1:] if argv is None else argv)
     actions = {"ssfm": ssfm, "pasquazi": pasquazi, "pinn": pinn}
