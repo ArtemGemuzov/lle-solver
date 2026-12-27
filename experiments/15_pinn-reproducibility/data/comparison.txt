@@ -1,0 +1,14 @@
+steps 811000 811000
+model sha256 b771a07f4950638c799bf67765877e32954d4dba2a0356997b0266d305de9914
+model sha256 b771a07f4950638c799bf67765877e32954d4dba2a0356997b0266d305de9914
+state {'rng': True, 'versions': True, 'model': True, 'optimizer': True, 'train_state': True, 'history': True, 'loss_weights': True, 'data': True, 'weighting': True, 'schedule': True, 'resample_counter': True, 'sampling': True, 'anchors': True, 'format_version': True, 'config': True}
+max_abs_weights 0.0
+different_points 0
+gradients 100 100 0
+probes 600 600 0
+ssfm_errors 5010 5010 0
+times {'base': [12.2744, 11.4104, 11.4588, 11.5121, 11.357], 'full': [18.1775, 17.4686, 17.3298, 17.4549, 17.2844, 17.343, 17.2387, 17.4597, 17.4548, 17.3877, 17.2853], 'repeat': [18.1238, 17.3281, 17.2369, 17.4007, 17.3298, 17.3618, 17.3495, 17.4126, 17.3567, 17.4682]}
+base steps/s after warmup 87.4540592894795
+full steps/s after warmup 57.568237070605704
+repeat steps/s after warmup 57.60210132465634
+ratio 1.5203385346635097

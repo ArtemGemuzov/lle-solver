@@ -1,0 +1,9 @@
+torch 2.11.0 CUDA 12.9
+0 NVIDIA GeForce RTX 4090 e287eec1-0dee-9685-9fb7-02ea3c81f8c0
+tanh32 errors 0 max_abs 1.1920928955078125e-07 affected_batches 0 differences_vs_first 0
+tanh64 errors 0 max_abs 0.0 affected_batches 0 differences_vs_first 0
+sigmoid errors 0 max_abs 1.7881393432617188e-07 affected_batches 0 differences_vs_first 0
+1 NVIDIA GeForce RTX 4090 402d6bc1-b1ae-d993-65ba-48e09d1aec2b
+tanh32 errors 103 max_abs 0.07004296779632568 affected_batches 30 differences_vs_first 567
+tanh64 errors 0 max_abs 0.0 affected_batches 0 differences_vs_first 0
+sigmoid errors 0 max_abs 1.7881393432617188e-07 affected_batches 0 differences_vs_first 0

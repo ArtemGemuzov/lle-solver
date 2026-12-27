@@ -1,0 +1,20 @@
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2022 NVIDIA Corporation
+Built on Wed_Sep_21_10:33:58_PDT_2022
+Cuda compilation tools, release 11.8, V11.8.89
+Build cuda_11.8.r11.8/compiler.31833905_0
+index, pci.bus_id, uuid
+0, 00000000:01:00.0, GPU-e287eec1-0dee-9685-9fb7-02ea3c81f8c0
+1, 00000000:06:00.0, GPU-402d6bc1-b1ae-d993-65ba-48e09d1aec2b
+device=0 bus=0000:06:00.0 mode=tanhf errors=91 batches=27 max_abs=0.0735269189 changed=121 active_sms=128 sm76=91/523520 lane4=47 lane7=1 lane20=14 lane22=1 lane23=28
+device=0 bus=0000:06:00.0 mode=ptx errors=0 batches=0 max_abs=7.86781311e-06 changed=0 active_sms=128
+device=0 bus=0000:06:00.0 mode=double errors=0 batches=0 max_abs=0 changed=0 active_sms=128
+device=1 bus=0000:01:00.0 mode=tanhf errors=0 batches=0 max_abs=1.1920929e-07 changed=0 active_sms=128
+device=1 bus=0000:01:00.0 mode=ptx errors=0 batches=0 max_abs=7.86781311e-06 changed=0 active_sms=128
+device=1 bus=0000:01:00.0 mode=double errors=0 batches=0 max_abs=0 changed=0 active_sms=128
+device=0 bus=0000:01:00.0 mode=tanhf errors=0 batches=0 max_abs=1.1920929e-07 changed=0 active_sms=128
+device=0 bus=0000:01:00.0 mode=ptx errors=0 batches=0 max_abs=7.86781311e-06 changed=0 active_sms=128
+device=0 bus=0000:01:00.0 mode=double errors=0 batches=0 max_abs=0 changed=0 active_sms=128
+device=1 bus=0000:06:00.0 mode=tanhf errors=534 batches=32 max_abs=0.148232758 changed=1246 active_sms=128 sm76=534/522240 lane4=465 lane5=3 lane7=2 lane20=33 lane22=6 lane23=25
+device=1 bus=0000:06:00.0 mode=ptx errors=0 batches=0 max_abs=7.86781311e-06 changed=0 active_sms=128
+device=1 bus=0000:06:00.0 mode=double errors=0 batches=0 max_abs=0 changed=0 active_sms=128
