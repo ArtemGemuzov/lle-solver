@@ -15,5 +15,6 @@
 13. [Ступенчатое обучение PINN в двухсолитонном режиме](13_pinn-multisoliton/pinn-multisoliton.ipynb)
 14. [Диагностика плато при обучении PINN](14_pinn-plateau/pinn-plateau.ipynb) ([конфигурация](14_pinn-plateau/plateau.yaml), [запуск и журналы](../README.md#диагностика-обучения-pinn), [ветки 14.2-14.4](../README.md#продолжение-с-архивного-шага-в-эксперименте-14))
 15. [Воспроизводимость PINN и вычисление tanh на GPU](15_pinn-reproducibility/pinn-reproducibility.ipynb) ([PyTorch](15_pinn-reproducibility/check_tanh.py), [CUDA](15_pinn-reproducibility/check_tanh.cu), [повтор обучения](15_pinn-reproducibility/replay.py))
+16. [Плато PINN и продолжение комплексного поля методом SSFM](16_pinn-ssfm-restarts/pinn-ssfm-restarts.ipynb)
 
 К эксперименту 5: [перенос PINN на другой временной интервал](05_pinn-single-soliton/time-transfer.md) — математический вывод преобразования весов, сохраняющего предсказание комплексного поля при смене нормировки времени.
