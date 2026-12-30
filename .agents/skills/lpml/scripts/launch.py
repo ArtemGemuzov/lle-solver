@@ -1,6 +1,7 @@
 """Запуск PINN из корня проекта в PowerShell.
 
-.venv/Scripts/python .agents/skills/lpml/scripts/launch.py --gpu 1 "train --config experiments/11_pinn-pulse-parameters/amplitude.yaml" "transfer domain.time_end=6" "extend --steps 10000"
+.venv/Scripts/python .agents/skills/lpml/scripts/launch.py --gpu 1 --dry-run "train --config experiments/11_pinn-pulse-parameters/amplitude.yaml network.tanh_float64=true" "transfer domain.time_end=6" "extend --steps 10000"
+.venv/Scripts/python .agents/skills/lpml/scripts/launch.py --gpu 0 --dry-run --queue "train domain.time_end=5" --queue "train domain.time_end=5.5"
 """
 
 import argparse
@@ -78,6 +79,11 @@ def stage_line(number: int, command: str) -> str:
     return line
 
 
+def build_script(commands):
+    lines = [stage_line(i, cmd) for i, cmd in enumerate(commands, 1)]
+    return SCRIPT + "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -87,19 +93,37 @@ def main():
         "--dry-run", action="store_true", help="Показать run.sh без SSH"
     )
     parser.add_argument(
-        "commands", nargs="+", help="Каждая команда PINN в отдельных кавычках"
+        "commands", nargs="*", help="Каждая команда PINN в отдельных кавычках"
+    )
+    parser.add_argument(
+        "--queue",
+        action="append",
+        nargs="+",
+        help="Независимая очередь на том же GPU, можно повторять",
     )
     args = parser.parse_args()
     if args.gpu < 0:
         parser.error("GPU index must be non-negative")
+    if bool(args.commands) == bool(args.queue):
+        parser.error("Use positional commands or one or more --queue groups")
+    if args.gpu == 1:
+        print(
+            "GPU 1: tanhf risk (experiment 15). Check network.tanh_float64=true "
+            "for train/transfer or tanh_float64=true for extend. Resume uses saved settings.",
+            file=sys.stderr,
+        )
     try:
-        lines = [stage_line(i, cmd) for i, cmd in enumerate(args.commands, 1)]
+        scripts = [build_script(q) for q in (args.queue or [args.commands])]
     except ValueError as error:
         parser.error(str(error))
-    script = SCRIPT + "\n".join(lines)
-    if args.dry_run:
-        print(script)
-        return
+    for script in scripts:
+        if args.dry_run:
+            print(script)
+        else:
+            submit(args.gpu, script)
+
+
+def submit(gpu, script):
     try:
         subprocess.run(
             [
@@ -112,7 +136,7 @@ def main():
                 "lpml",
                 "bash -se",
             ],
-            input=SUBMIT.format(gpu=args.gpu, script=script).encode(),
+            input=SUBMIT.format(gpu=gpu, script=script).encode(),
             timeout=45,
             check=True,
         )

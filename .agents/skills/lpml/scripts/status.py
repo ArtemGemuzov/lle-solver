@@ -174,9 +174,12 @@ def training(run, meta, proc, devices, warnings):
             time_end=config["domain"]["time_end"],
             total_steps=config["training"]["iterations"],
             learning_rate=config["training"]["learning_rate"],
+            tanh_float64=config.get("network", {}).get("tanh_float64", False),
             pulse_ranges=config.get("pulse_ranges"),
             initial=config.get("initial"),
         )
+        if 1 in info["gpus"] and not info["tanh_float64"]:
+            warnings.append(f"{run.name}: GPU 1 tanhf risk, see experiment 15")
     except (OSError, KeyError, TypeError, yaml.YAMLError) as error:
         warnings.append(f"{run.name} parameters: {error}")
     try:
@@ -197,7 +200,8 @@ def training(run, meta, proc, devices, warnings):
                 checkpoint, weights_only=True, mmap=True, map_location="cpu"
             )
             info["checkpoint_step"] = int(state["train_state"]["step"])
-    except Exception as error:
+    # Ошибка чтения одного снимка не должна скрывать остальные запуски.
+    except Exception as error:  # noqa: BLE001
         warnings.append(f"{run.name} checkpoint: {error}")
     steps = [info.get(k) for k in ("log_step", "checkpoint_step", "archive_step")]
     step = max((x for x in steps if x is not None), default=None)
