@@ -267,6 +267,34 @@ PDE-точки на начальном срезе обновляются рав�
 ограничивается шагом выбранного снимка. Журналы хранятся отдельно от
 состояния обучения, чтобы их объем не увеличивал каждый архивный снимок.
 
+Модуль `lle.workflows.pinn_gaussian.history` читает журналы по объекту
+`Run`, строковому ID или пути `Path` к каталогу запуска. Для чтения
+достаточно самих журналов. Загружать сеть и чекпоинт не требуется.
+
+```python
+from lle.workflows.pinn_gaussian.history import load_loss_history, load_ssfm_errors
+
+losses = load_loss_history(run)
+steps, test_pde = losses.steps, losses.test.pde
+errors = load_ssfm_errors(run)
+error_steps, worst_pct = errors.steps, errors.error_pct.max(axis=1)
+```
+
+Для `train` и `test` величины `pde` и `initial` суммируют компоненты u и v,
+`total` дает их общую сумму. У журналов разные частоты записи, поэтому
+сопоставлять их следует по шагам обучения. В `load_ssfm_errors`,
+`load_profiles` и `load_probes` оси массива `rows` соответствуют `steps`
+и `times`. Поле `relative_error` выражено в долях единицы, `error_pct`
+в процентах. Для исходных столбцов можно использовать `rows["peak"]`
+у профилей или `rows["intensity"]` у проб.
+
+`load_gradients`, `load_sampling`, `load_loss_weights` и `load_causal_stages`
+возвращают одномерные массивы NumPy с именованными полями.
+`load_sampling_histograms` возвращает шаги, счетчики и границы ячеек
+по theta и времени. При отсутствии файла возникает `FileNotFoundError`,
+при нарушении порядка шагов или несовпадении временных сеток срезов
+возникает `ValueError`.
+
 `runs.checkpoint` упаковывает состояние, конфиг, версии библиотек и глобальные
 генераторы Python, NumPy и Torch, атомарно записывает файл и читает его обратно.
 Сценарий передает `save_training_checkpoint` из `outputs.py` в обучение, проверяет
