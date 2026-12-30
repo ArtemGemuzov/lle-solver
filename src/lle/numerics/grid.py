@@ -32,7 +32,8 @@ class PeriodicGrid:
         spacing = uniform_spacing(theta)
         if spacing <= 0:
             raise ValueError("Coordinates must be strictly increasing")
-        length = theta.size * spacing
+        # Разность крайних узлов уменьшает ошибку округления при восстановлении периода.
+        length = theta.size * ((theta[-1] - theta[0]) / (theta.size - 1))
         if not np.isfinite(length):
             raise ValueError("Period length must be finite")
         grid = cls(theta.size, length)

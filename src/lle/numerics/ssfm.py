@@ -9,7 +9,8 @@ from lle.numerics.lle import linear_operator, nonlinear_term
 from lle.numerics.split_schemes import SplitScheme, StrangSplitStep
 from lle.numerics.steps import FourierStep, IntegratorStep
 from lle.numerics.types import State
-from lle.physics.fields import FieldEvolution
+from lle.physics.equation import LLEParameters
+from lle.physics.fields import Field, FieldEvolution
 from lle.physics.problem import LLEProblem
 
 
@@ -39,20 +40,60 @@ def solve_strang_rk4(
     """Решает LLE расщеплением Стрэнга с шагом RK4 для нелинейной части."""
     if num_points < 2:
         raise ValueError("Spatial grid requires at least two points")
-    dt = time_step
-    total, record_step = recording_steps(problem.time_end, recording_interval, dt)
     grid = PeriodicGrid(num_points, problem.length)
+    return _solve_strang_rk4(
+        problem.equation,
+        grid,
+        problem.initial(grid.theta),
+        problem.time_end,
+        time_step,
+        recording_interval,
+    )
+
+
+def evolve_strang_rk4(
+    equation: LLEParameters,
+    initial_field: Field,
+    *,
+    duration: float,
+    time_step: float,
+    recording_interval: float,
+) -> FieldEvolution:
+    """Продолжает LLE из комплексного поля на равномерной сетке без повторной границы.
+
+    Начальный кадр имеет время 0, конечный - duration. Длительность кратна
+    интервалу записи, интервал записи кратен шагу интегрирования.
+    """
+    return _solve_strang_rk4(
+        equation,
+        PeriodicGrid.from_theta(initial_field.theta),
+        initial_field.values,
+        duration,
+        time_step,
+        recording_interval,
+    )
+
+
+def _solve_strang_rk4(
+    equation: LLEParameters,
+    grid: PeriodicGrid,
+    state: State,
+    duration: float,
+    time_step: float,
+    recording_interval: float,
+) -> FieldEvolution:
+    total, record_step = recording_steps(duration, recording_interval, time_step)
     scheme = StrangSplitStep(
-        FourierStep(partial(linear_operator, problem.equation), grid.wavenumbers),
-        IntegratorStep(partial(nonlinear_term, problem.equation), rk4_step),
+        FourierStep(partial(linear_operator, equation), grid.wavenumbers),
+        IntegratorStep(partial(nonlinear_term, equation), rk4_step),
     )
 
     return solve(
         scheme,
         grid,
-        problem.initial(grid.theta),
+        state,
         num_steps=total,
-        step_size=dt,
+        step_size=time_step,
         record_every=record_step,
     )
 
