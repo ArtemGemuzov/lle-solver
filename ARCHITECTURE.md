@@ -277,6 +277,58 @@ PDE-точки на начальном срезе обновляются рав�
 выбирает архив родителя для дочернего Run, а `load_network(run, step=...)`
 восстанавливает сеть для анализа на выбранном шаге.
 
+## Стационарные решения и устойчивость LLE
+
+Модули `lle.numerics` работают с физическими параметрами и комплексными
+массивами NumPy. Пространственная ось последняя, на периодической сетке
+правый конец интервала не повторяется.
+
+```python
+import numpy as np
+
+from lle.numerics.grid import PeriodicGrid
+from lle.numerics.lle import jacobian_action, rhs
+from lle.numerics.stability import stability_spectrum
+from lle.numerics.stationary import find_stationary_state, homogeneous_states
+from lle.physics.equation import LLEParameters
+
+equation = LLEParameters(detuning=3.0, pump_amplitude=2.0, beta2=-0.1)
+grid = PeriodicGrid(128)
+levels = homogeneous_states(equation)
+guess = np.full(grid.num_points, levels[1]) + 0.001 * np.cos(grid.theta)
+root = find_stationary_state(equation, grid, guess)
+assert root.converged
+spec = stability_spectrum(equation, grid, root.state)
+print(root.residual_norm, spec.spectral_abscissa, spec.unstable_modes)
+
+h = guess - root.state
+velocity = rhs(equation, grid, guess)
+response = jacobian_action(equation, grid, root.state, h)
+amplitudes = spec.project(h)
+```
+
+`homogeneous_states` возвращает различные комплексные амплитуды по возрастанию
+интенсивности. Для поиска из начального поля задачи есть
+`stationary.find_stationary_field(problem, num_points=128)`. При наличии
+поля на собственной сетке используй `PeriodicGrid.from_theta(field.theta)`
+и `field.values`. Метод Ньютона уменьшает шаг при росте невязки и решает
+линейную систему методом наименьших квадратов с учетом возможной нулевой
+моды сдвига. `iterations` считает принятые шаги. Перед анализом проверь
+`converged` по абсолютной евклидовой норме правой части в узлах.
+Поле последней итерации доступно как `root.field`, массив как `root.state`.
+
+`lle.numerics.lle.jacobian` строит вещественную матрицу размера
+2N x 2N в порядке [Re(psi), Im(psi)]. `jacobian_action` вычисляет ее действие
+через FFT без построения матрицы. `stability.field_spectrum(equation, root.field)`
+восстанавливает сетку из поля. В спектре столбцы V и W соответствуют правым
+и левым векторам, нормированным по правилу W^H V = I. Если двойственный
+базис численно не определен, операция может завершиться с LinAlgError.
+Для массива возмущений (..., N) проекция возвращает амплитуды (..., K).
+Параметр `num_modes=K` оставляет K корней с наибольшей действительной
+частью после плотного разложения и может отсечь часть кратной или сопряженной
+пары. Индексы `unstable_modes` и `neutral_modes` относятся к выданным модам.
+По умолчанию полоса нейтральности равна |Re(lambda)| <= 1e-7.
+
 ## Хранение запусков
 
 ```text
